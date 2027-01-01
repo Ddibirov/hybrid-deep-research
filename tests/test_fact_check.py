@@ -81,6 +81,7 @@ class TestFactCheckClaims(unittest.TestCase):
             for cid, verdict in [("C1", "supported"), ("C2", "supported")]:
                 (verdicts / f"{cid}.json").write_text(json.dumps({
                     "claim_id": cid, "verdict": verdict, "rationale": "ok",
+                    "numeric_check": {"match": "none", "claimed": [], "found": []},
                     "evidence_source_id": "S1" if cid == "C1" else "S2",
                 }))
             out = tmp / "claim_verification.json"
@@ -97,6 +98,7 @@ class TestFactCheckClaims(unittest.TestCase):
             verdicts.mkdir()
             (verdicts / "C1.json").write_text(json.dumps({
                 "claim_id": "C1", "verdict": "refuted", "rationale": "page contradicts",
+                "numeric_check": {"match": "none", "claimed": [], "found": []},
                 "evidence_source_id": "S1",
             }))
             out = tmp / "claim_verification.json"
@@ -146,7 +148,8 @@ class TestFactCheckClaims(unittest.TestCase):
             out = tmp / "claim_verification.json"
             fact_check_claims.collect(tmp / "claims.jsonl", verdicts, out)
             data = json.loads(out.read_text())
-            self.assertIn("numeric_precision", data)
+            self.assertEqual(data["numeric_precision"], {"claims_with_numbers": 0, "exact": 0, "rate": None})
+            self.assertTrue(data["problems"])
 
     def test_collect_rejects_invalid_numeric_check(self):
         with tempfile.TemporaryDirectory() as td:
@@ -164,6 +167,106 @@ class TestFactCheckClaims(unittest.TestCase):
             self.assertEqual(rc, 1)
             data = json.loads(out.read_text())
             self.assertTrue(any("numeric_check" in p for p in data["problems"]))
+
+
+class VerdictIntegrityTests(unittest.TestCase):
+    def setUp(self):
+        import shutil
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.run_dir = shutil.copytree(SCRIPTS.parent / "fixtures/valid-en", Path(tmp.name) / "run")
+        self.claims = self.run_dir / "claims.jsonl"
+        self.registry = self.run_dir / "source_registry.json"
+        self.report = self.run_dir / "report.md"
+        self.fc = self.run_dir / "fc"
+        self.out = self.run_dir / "summary.json"
+        self.verdicts = self.fc / "verdicts"
+        self.verdicts.mkdir(parents=True)
+        fact_check_claims.prepare(self.claims, self.registry, self.fc, self.report)
+        for cid, value in (("C1", "1.2.3"), ("C2", "2026-08-10")):
+            task = json.loads((self.fc / "tasks" / f"{cid}.json").read_text())
+            self.assertEqual(task["claimed_numbers"], [value])
+            verdict = {"claim_id": cid, "task_sha256": task["task_sha256"],
+                       "rationale": "Test evidence", "checked_at": "2026-08-10T12:00:00Z",
+                       "evidence_source_id": "S1", "verdict": "supported", "report_alignment": "consistent",
+                       "numeric_check": {"match": "match", "claimed": [value], "found": [value]}}
+            (self.verdicts / f"{cid}.json").write_text(json.dumps(verdict))
+        self.c1 = self.verdicts / "C1.json"
+
+    def collect(self, expected=1):
+        rc = fact_check_claims.collect(self.claims, self.verdicts, self.out, self.registry, self.report)
+        self.assertEqual(rc, expected)
+        return json.loads(self.out.read_text())
+
+    def test_numeric_version_and_date_exact(self):
+        task = json.loads((self.fc / "tasks/C1.json").read_text())
+        self.assertEqual(len(task["report_excerpts"]), 2)
+        data = self.collect(0)
+        self.assertEqual(data["numeric_precision"], {"claims_with_numbers": 2, "exact": 2, "rate": 1.0})
+        self.assertEqual(data["report_sha256"], task["report_sha256"])
+
+    def test_missing_numeric_check_and_missing_verdict_count_as_zero_of_two(self):
+        v = json.loads(self.c1.read_text())
+        del v["numeric_check"]
+        self.c1.write_text(json.dumps(v))
+        (self.verdicts / "C2.json").unlink()
+        data = self.collect()
+        self.assertEqual(data["numeric_precision"], {"claims_with_numbers": 2, "exact": 0, "rate": 0.0})
+        self.assertIn("numeric_check", data["problems"][0])
+
+    def test_source_must_belong_to_this_claim_even_if_registered(self):
+        make_run(self.run_dir)
+        for cid in ("C1", "C2"):
+            (self.verdicts / f"{cid}.json").write_text(json.dumps({
+                "claim_id": cid, "verdict": "supported", "evidence_source_id": "S2",
+                "numeric_check": {"match": "none", "claimed": [], "found": []}}))
+        rc = fact_check_claims.collect(self.claims, self.verdicts, self.out, self.registry)
+        self.assertEqual(rc, 1)
+        data = json.loads(self.out.read_text())
+        self.assertEqual(data["missing_verdicts"], ["C1"])
+        self.assertIn("evidence_source_id", data["problems"][0])
+
+    def test_report_edit_cannot_rebind_old_verdict(self):
+        self.report.write_text(self.report.read_text().replace("1.2.3", "9.9.9", 1))
+        fact_check_claims.prepare(self.claims, self.registry, self.fc, self.report)
+        data = self.collect()
+        self.assertEqual(data["verdicts"], 0)
+        self.assertIn("stale task_sha256", data["problems"][0])
+
+    def test_duplicate_verdict_rejected(self):
+        (self.verdicts / "C1-copy.json").write_text(self.c1.read_text())
+        self.assertIn("duplicate", self.collect()["problems"][0])
+
+    def test_numeric_mismatch_cannot_claim_support(self):
+        v = json.loads(self.c1.read_text())
+        for check in (
+            {"match": "match", "claimed": ["9.9.9"], "found": ["9.9.9"]},
+            {"match": "match", "claimed": ["1.2.3"], "found": ["9.9.9"]},
+            {"match": "mismatch", "claimed": ["1.2.3"], "found": ["9.9.9"]},
+            {"match": "none", "claimed": [], "found": []},
+        ):
+            v["numeric_check"] = check
+            self.c1.write_text(json.dumps(v))
+            data = self.collect()
+            self.assertEqual(data["numeric_precision"]["rate"], 0.5)
+            self.assertIn("numeric_check", data["problems"][0])
+
+    def test_refuted_mismatch_preserved_for_escalations(self):
+        v = json.loads(self.c1.read_text())
+        v["numeric_check"].update(match="mismatch", found=["9.9.9"])
+        v["verdict"] = "refuted"
+        self.c1.write_text(json.dumps(v))
+        self.assertEqual(self.collect()["refuted"], 1)
+
+    def test_inconsistent_report_is_not_a_positive_review(self):
+        v = json.loads(self.c1.read_text())
+        v["report_alignment"] = "inconsistent"
+        self.c1.write_text(json.dumps(v))
+        self.assertEqual(self.collect()["supported"], 2)
+
+    def test_unbound_summary_cannot_inherit_a_report_digest(self):
+        self.assertEqual(fact_check_claims.collect(self.claims, self.verdicts, self.out), 0)
+        self.assertNotIn("report_sha256", json.loads(self.out.read_text()))
 
 
 class TestEvalCitations(unittest.TestCase):

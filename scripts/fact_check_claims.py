@@ -1,59 +1,34 @@
 #!/usr/bin/env python3
-"""Semantic fact-check layer for research claims (arXiv 2605.06635 "Cited but Not Verified").
+"""Prepare judge tasks or collect supplied verdicts. Never invokes a model.
 
-verify_report.py proves citations EXIST and are structurally attached to claims.
-It cannot prove the cited source actually SUPPORTS the claim — frontier models
-keep links alive in 94%+ of cases while factual accuracy sits at 39-77%.
-
-This script closes that gap with a two-step workflow:
-
-  Step 1 — prepare: generate per-claim fact-check task files:
-    python3 scripts/fact_check_claims.py prepare \
-        --claims "$RUN/claims.jsonl" \
-        --registry "$RUN/source_registry.json" \
-        --out "$RUN/fact_check/"
-
-    Creates $OUT/tasks/C{id}.json for every claim that has evidence sources,
-    plus $OUT/manifest.json listing the URLs whose content the judge must fetch.
-
-  Step 2 — judge (orchestrator/subagent work, LLM-as-a-judge):
-    For each task, fetch the evidence URL content, then answer with a verdict:
-      supported   — the page content directly supports the claim
-      refuted     — the page content contradicts the claim
-      not_found   — the page does not address the claim at all
-    Write verdicts as $OUT/verdicts/C{id}.json (schema below).
-
-  Step 3 — collect: aggregate verdicts into a machine-checkable summary:
-    python3 scripts/fact_check_claims.py collect \
-        --claims "$RUN/claims.jsonl" \
-        --verdicts "$RUN/fact_check/verdicts/" \
-        --out "$RUN/claim_verification.json"
-
-    Exit codes: 0 = all claims supported; 1 = at least one refuted/not_found
-    or a task missing its verdict; 2 = usage error.
+For finalization, pass --report and --registry to BOTH commands. Without
+--report the legacy workflow produces diagnostics only. See README.md.
+Exit codes: 0 success, 1 incomplete/negative assessment, 2 invalid inputs.
 """
 from __future__ import annotations
 
 import argparse
-import json
+import re
 import sys
 from pathlib import Path
 
-from io_utils import atomic_write_json, utc_now
+from claim_ledger import load_ledger
+from evidence_integrity import Snapshot, frozen_inputs, read_object
+from io_utils import atomic_write_json, digest_object, strict_json_loads, utc_now
+from report_model import parse_frontmatter, scan_narrative_blocks, split_sources
 from source_registry import load_registry
 
 SUPPORTED = "supported"
 REFUTED = "refuted"
 NOT_FOUND = "not_found"
 VERDICTS = {SUPPORTED, REFUTED, NOT_FOUND}
-NUMERIC_MATCHES = {"match", "mismatch", "none"}
+NUMBER = re.compile(r"\d{4}-\d{2}-\d{2}|[+-]?\d+(?:[.,]\d+)*%?")
 
 JUDGE_PROMPT = """You are a fact-check judge. Decide whether the cited source actually supports the claim.
 
 CLAIM: {claim}
 
-SOURCE URL: {url}
-SOURCE TITLE: {title}
+Read the listed evidence_sources. Identify the source you actually used.
 
 RULES:
 - supported: the page content directly states or clearly implies the claim
@@ -75,211 +50,224 @@ Answer field `numeric_check` with: {{"match": "match|mismatch|none", "claimed": 
 
 
 def load_claims(claims_path: Path) -> list[dict]:
+    """Legacy standalone mode accepts a JSON array, wrapper, or native JSONL."""
     text = Path(claims_path).read_text(encoding="utf-8")
-    # JSONL first (the native claim ledger format)
-    claims = []
-    is_jsonl = False
-    for line in text.splitlines():
-        line = line.strip()
-        if not line:
-            continue
+    if text.lstrip().startswith("["):
+        return strict_json_loads(text)
+    if text.lstrip().startswith("{"):
         try:
-            item = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if "_meta" in item:
-            continue
-        claims.append(item)
-        is_jsonl = True
-    if is_jsonl and claims:
-        return claims
-    # fallback: single JSON array/dict
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        return claims
-    if isinstance(data, dict):
-        return data.get("claims", [])
-    return data if isinstance(data, list) else claims
+            item = strict_json_loads(text)
+        except ValueError:
+            pass  # Multiple JSONL records are parsed strictly below.
+        else:
+            if "claims" in item:
+                return item["claims"]
+    return load_ledger(claims_path)["claims"]
 
 
 def _evidence_source_ids(claim: dict) -> list[str]:
-    return [e.get("source_id") for e in claim.get("evidence", []) if isinstance(e, dict) and e.get("source_id")]
+    return [e["source_id"] for e in claim.get("evidence", [])
+            if isinstance(e, dict) and isinstance(e.get("source_id"), str)]
 
 
 def _claimed_numbers(claim: dict) -> list[str]:
-    """Mechanical extraction of numbers from the claim text (verbatim check anchor)."""
-    import re as _re
-    text = claim.get("claim", "") or ""
-    found: list[str] = []
-    for match in _re.finditer(r"\d+(?:[.,]\d+)?", text):
-        found.append(match.group(0).replace(",", ""))
-    return found
+    return NUMBER.findall(claim.get("claim", ""))
 
 
-def prepare(claims_path: Path, registry_path: Path, out: Path) -> int:
-    claims = load_claims(claims_path)
-    registry = load_registry(registry_path)
-    sources = {s["id"]: s for s in registry.get("sources", [])}
-    tasks_dir = out / "tasks"
-    tasks_dir.mkdir(parents=True, exist_ok=True)
+def _tasks(claims: list[dict], registry: dict | None, snapshot: Snapshot | None) -> dict:
+    """Rebuild the same tasks at prepare, collect and finalize, without timestamps."""
+    sources = {s["id"]: s for s in registry["sources"]} if registry else {}
+    excerpts = {}
+    if snapshot:
+        _, body = parse_frontmatter(snapshot.report)
+        narrative, _ = split_sources(body)
+        for block in scan_narrative_blocks(narrative):
+            for cid in block.claim_ids:
+                excerpts.setdefault(cid, []).append(block.text)
 
-    tasks: list[dict] = []
+    tasks = {}
     for claim in claims:
         cid = claim.get("id")
-        if not cid:
+        if not isinstance(cid, str) or not re.fullmatch(r"C\d+", cid) or cid in tasks:
+            raise ValueError(f"invalid or duplicate claim_id: {cid!r}")
+        if snapshot and cid not in excerpts:
             continue
-        source_ids = _evidence_source_ids(claim)
-        if not source_ids:
+        ids = _evidence_source_ids(claim)
+        if not ids and not snapshot:
             continue
+        evidence = []
+        for sid in ids:
+            if registry is not None and sid not in sources:
+                raise ValueError(f"{cid}: unknown evidence source {sid}")
+            src = sources.get(sid, {})
+            evidence.append({"source_id": sid, "url": src.get("canonical_url") or src.get("url", ""),
+                             "title": src.get("title", "")})
         task = {
             "claim_id": cid,
-            "claim": claim.get("claim", ""),
+            "claim": claim["claim"],
             "confidence": claim.get("confidence", "unknown"),
             "importance": claim.get("importance", "unknown"),
             "claimed_numbers": _claimed_numbers(claim),
-            "evidence_sources": [],
-            "generated_at": utc_now(),
-            "judge_prompt": JUDGE_PROMPT.format(
-                claim=claim.get("claim", ""),
-                url="",
-                title="",
-            ).strip(),
+            "evidence_sources": evidence,
+            "judge_prompt": JUDGE_PROMPT.format(claim=claim["claim"]).strip(),
         }
-        for sid in source_ids:
-            src = sources.get(sid)
-            if not src:
-                continue
-            task["evidence_sources"].append({
-                "source_id": sid,
-                "url": src.get("canonical_url") or src.get("url", ""),
-                "title": src.get("title", ""),
-            })
-        if not task["evidence_sources"]:
-            continue
-        tasks.append(task)
-        atomic_write_json(tasks_dir / f"{cid}.json", task)
+        if snapshot:
+            task.update(snapshot.digests)
+            task["report_excerpts"] = excerpts[cid]
+            task["judge_prompt"] += (
+                "\nSeparately check every report_excerpt against this claim. Mark report_alignment "
+                "consistent only if every use preserves its meaning and numbers. Copy task_sha256."
+            )
+            task["task_sha256"] = digest_object(task)
+        tasks[cid] = task
+    return tasks
 
+
+def report_tasks(snapshot: Snapshot) -> dict:
+    return _tasks(snapshot.claims, snapshot.registry, snapshot)
+
+
+def prepare(claims_path: Path, registry_path: Path, out: Path, report_path: Path | None = None) -> int:
+    snapshot = frozen_inputs(claims_path, registry_path, report_path) if report_path else None
+    tasks = report_tasks(snapshot) if snapshot else _tasks(load_claims(claims_path), load_registry(registry_path), None)
+    for cid, task in tasks.items():
+        atomic_write_json(out / "tasks" / f"{cid}.json", {**task, "generated_at": utc_now()})
+    schema = {
+        "claim_id": "copy from task",
+        "verdict": "supported | refuted | not_found",
+        "rationale": "explain the source evidence and the report wording",
+        "evidence_source_id": "one source_id from this task's evidence_sources",
+        "numeric_check": "match: match|mismatch|none, claimed: copy claimed_numbers, found: verbatim strings",
+        "checked_at": "ISO-8601",
+    }
+    if snapshot:
+        schema.update(task_sha256="copy from task", report_alignment="consistent | inconsistent")
     manifest = {
+        **(snapshot.digests if snapshot else {}),
         "generated_at": utc_now(),
         "task_count": len(tasks),
-        "urls": sorted({u["url"] for t in tasks for u in t["evidence_sources"]}),
+        "urls": sorted({e["url"] for t in tasks.values() for e in t["evidence_sources"]}),
         "output_dir": str(out),
-        "verdict_schema": {
-            "claim_id": "str — matches task claim_id",
-            "verdict": "supported | refuted | not_found",
-            "rationale": "str — 1-3 sentences; for refuted, quote what the source actually says",
-            "evidence_source_id": "str — which evidence source the verdict applies to",
-            "numeric_check": "dict — {match: match|mismatch|none, claimed: [numbers in claim], found: [numbers in source]}",
-            "checked_at": "ISO-8601",
-        },
+        "verdict_schema": schema,
     }
     atomic_write_json(out / "manifest.json", manifest)
-    print(f"Fact-check tasks: {len(tasks)} claims → {tasks_dir}/")
-    print(f"URLs to fetch: {len(manifest['urls'])}")
+    print(f"Fact-check tasks: {len(tasks)} claims → {out / 'tasks'}")
     return 0
 
 
-def collect(claims_path: Path, verdicts_dir: Path, out: Path) -> int:
-    claims = load_claims(claims_path)
-    tasks = {c.get("id"): c for c in claims if c.get("id")}
-    verdicts_dir = Path(verdicts_dir)
+def validate_verdict(task: dict, verdict: dict) -> None:
+    """Check the judge's evidence references and internal consistency, not truth."""
+    if not isinstance(verdict, dict) or verdict.get("claim_id") != task["claim_id"]:
+        raise ValueError("incorrect claim_id")
+    if verdict.get("verdict") not in tuple(VERDICTS):
+        raise ValueError("invalid verdict")
+    if verdict.get("evidence_source_id") not in [e["source_id"] for e in task["evidence_sources"]]:
+        raise ValueError("evidence_source_id absent from claim evidence")
+    if "task_sha256" in task:
+        if verdict.get("task_sha256") != task["task_sha256"]:
+            raise ValueError("missing or stale task_sha256")
+        if verdict.get("report_alignment") not in ("consistent", "inconsistent"):
+            raise ValueError("invalid report_alignment")
+        for field in ("rationale", "checked_at"):
+            if not isinstance(verdict.get(field), str) or not verdict[field].strip():
+                raise ValueError(f"missing {field}")
+
+    nc = verdict.get("numeric_check")
+    numbers = task["claimed_numbers"]
+    if not isinstance(nc, dict) or nc.get("claimed") != numbers:
+        raise ValueError("numeric_check.claimed must reproduce claimed_numbers")
+    found = nc.get("found")
+    if not isinstance(found, list) or not all(isinstance(n, str) and NUMBER.fullmatch(n) for n in found):
+        raise ValueError("invalid numeric_check.found")
+    expected = "none" if not numbers else ("match" if set(numbers) <= set(found) else "mismatch")
+    if nc.get("match") != expected or (not numbers and found):
+        raise ValueError("numeric_check contradicts claimed/found numbers")
+    if expected == "mismatch" and verdict["verdict"] == SUPPORTED:
+        raise ValueError("numeric_check mismatch cannot support a claim")
+
+
+def _numeric_precision(results: dict, tasks: dict) -> dict:
+    numeric = [cid for cid, task in tasks.items() if task["claimed_numbers"]]
+    exact = sum(results.get(cid, {}).get("numeric_check", {}).get("match") == "match" for cid in numeric)
+    return {"claims_with_numbers": len(numeric), "exact": exact,
+            "rate": round(exact / len(numeric), 3) if numeric else None}
+
+
+def summarize(tasks: dict, results: dict) -> dict:
+    return {
+        "total_claims_with_evidence": len(tasks),
+        "verdicts": len(results),
+        "supported": sum(v["verdict"] == SUPPORTED for v in results.values()),
+        "refuted": sum(v["verdict"] == REFUTED for v in results.values()),
+        "not_found": sum(v["verdict"] == NOT_FOUND for v in results.values()),
+        "numeric_precision": _numeric_precision(results, tasks),
+        "missing_verdicts": [cid for cid in tasks if cid not in results],
+        "verdicts_detail": results,
+    }
+
+
+def collect(claims_path: Path, verdicts_dir: Path, out: Path,
+            registry_path: Path | None = None, report_path: Path | None = None) -> int:
+    if report_path and not registry_path:
+        raise ValueError("--report requires --registry")
+    snapshot = frozen_inputs(claims_path, registry_path, report_path) if report_path else None
+    if snapshot:
+        tasks = report_tasks(snapshot)
+    else:
+        registry = load_registry(registry_path) if registry_path else None
+        tasks = _tasks(load_claims(claims_path), registry, None)
     if not verdicts_dir.is_dir():
         print(f"ERROR: verdicts dir not found: {verdicts_dir}", file=sys.stderr)
         return 2
 
-    results: dict[str, dict] = {}
-    problems: list[str] = []
-    verdict_files = sorted(verdicts_dir.glob("C*.json"))
-    for vf in verdict_files:
+    results = {}
+    problems = []
+    for path in sorted(verdicts_dir.glob("*.json")):
         try:
-            verdict = json.loads(vf.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            problems.append(f"{vf.name}: invalid JSON ({exc})")
-            continue
-        cid = verdict.get("claim_id")
-        v = verdict.get("verdict")
-        if cid not in tasks:
-            problems.append(f"{vf.name}: unknown claim_id {cid}")
-            continue
-        if v not in VERDICTS:
-            problems.append(f"{vf.name}: invalid verdict {v!r}")
-            continue
-        nc = verdict.get("numeric_check")
-        if nc is not None:
-            if not isinstance(nc, dict) or nc.get("match") not in NUMERIC_MATCHES:
-                problems.append(f"{vf.name}: invalid numeric_check {nc!r}")
-                continue
-        results[cid] = verdict
+            verdict = read_object(path)
+            cid = verdict.get("claim_id")
+            if not isinstance(cid, str) or cid not in tasks:
+                raise ValueError(f"unknown claim_id {cid}")
+            if cid in results or path.stem != cid:
+                raise ValueError(f"duplicate or misnamed verdict for {cid}")
+            validate_verdict(tasks[cid], verdict)
+            results[cid] = verdict
+        except (OSError, ValueError) as exc:
+            problems.append(f"{path.name}: {exc}")
 
-    summary = {
-        "generated_at": utc_now(),
-        "total_claims_with_evidence": len(tasks),
-        "verdicts": len(results),
-        "supported": sum(1 for r in results.values() if r.get("verdict") == SUPPORTED),
-        "refuted": sum(1 for r in results.values() if r.get("verdict") == REFUTED),
-        "not_found": sum(1 for r in results.values() if r.get("verdict") == NOT_FOUND),
-        "numeric_precision": _numeric_precision(results, tasks),
-        "missing_verdicts": [cid for cid in tasks if cid not in results],
-        "problems": problems,
-        "verdicts_detail": results,
-    }
+    summary = {**(snapshot.digests if snapshot else {}), **summarize(tasks, results),
+               "problems": problems, "generated_at": utc_now()}
     atomic_write_json(out, summary)
-
-    print(f"Fact-check summary: {summary['supported']} supported / "
-          f"{summary['refuted']} refuted / {summary['not_found']} not_found "
-          f"({summary['verdicts']}/{summary['total_claims_with_evidence']} verdicts)")
-    np_ = summary["numeric_precision"]
-    print(f"  numeric_precision: {np_['exact']}/{np_['claims_with_numbers']} claims with numbers "
-          f"match their source (rate {np_['rate']})")
+    print(f"Fact-check: {summary['supported']}/{len(tasks)} supported, "
+          f"{summary['refuted']} refuted, {summary['not_found']} not_found")
+    precision = summary["numeric_precision"]
+    print(f"numeric_precision: {precision['exact']}/{precision['claims_with_numbers']}")
+    for problem in problems:
+        print(problem, file=sys.stderr)
     if summary["missing_verdicts"]:
         print(f"MISSING verdicts: {summary['missing_verdicts']}", file=sys.stderr)
-    for cid, verdict in results.items():
-        if verdict.get("verdict") != SUPPORTED:
-            print(f"  {cid}: {verdict.get('verdict')} — {verdict.get('rationale', '')[:120]}", file=sys.stderr)
-
-    return 1 if (summary["refuted"] or summary["not_found"] or summary["missing_verdicts"] or problems) else 0
-
-
-def _numeric_precision(results: dict[str, dict], tasks: dict[str, dict]) -> dict:
-    """Verbatim numeric check: of the claims whose text carries numbers, how many
-    verdicts confirm the SAME number appears in the source (numeric_check.match)."""
-    claims_with_numbers = 0
-    exact = 0
-    for cid, task in tasks.items():
-        if task.get("claimed_numbers"):
-            claims_with_numbers += 1
-    for cid, verdict in results.items():
-        nc = verdict.get("numeric_check")
-        if not isinstance(nc, dict):
-            continue
-        if nc.get("match") == "match":
-            exact += 1
-    return {
-        "claims_with_numbers": claims_with_numbers,
-        "exact": exact,
-        "rate": round(exact / claims_with_numbers, 3) if claims_with_numbers else None,
-    }
+    aligned = all(v.get("report_alignment", "consistent") == "consistent" for v in results.values())
+    return 0 if tasks and summary["supported"] == len(tasks) and aligned and not problems else 1
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-
-    p_prep = sub.add_parser("prepare")
-    p_prep.add_argument("--claims", type=Path, required=True)
-    p_prep.add_argument("--registry", type=Path, required=True)
-    p_prep.add_argument("--out", type=Path, required=True)
-
-    p_col = sub.add_parser("collect")
-    p_col.add_argument("--claims", type=Path, required=True)
-    p_col.add_argument("--verdicts", type=Path, required=True)
-    p_col.add_argument("--out", type=Path, required=True)
-
+    for command in ("prepare", "collect"):
+        cmd = sub.add_parser(command)
+        cmd.add_argument("--claims", type=Path, required=True)
+        cmd.add_argument("--registry", type=Path, required=command == "prepare")
+        cmd.add_argument("--report", type=Path, help="Bind judge tasks to this report and frozen inputs")
+        cmd.add_argument("--out", type=Path, required=True)
+        if command == "collect":
+            cmd.add_argument("--verdicts", type=Path, required=True)
     args = parser.parse_args(argv)
-    if args.command == "prepare":
-        return prepare(args.claims, args.registry, args.out)
-    return collect(args.claims, args.verdicts, args.out)
+    try:
+        if args.command == "prepare":
+            return prepare(args.claims, args.registry, args.out, args.report)
+        return collect(args.claims, args.verdicts, args.out, args.registry, args.report)
+    except (OSError, ValueError, RuntimeError, KeyError) as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":
