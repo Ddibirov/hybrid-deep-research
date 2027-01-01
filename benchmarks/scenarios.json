@@ -1,0 +1,11 @@
+{
+  "benchmark": "evidence-integrity-smoke",
+  "version": 1,
+  "offline": true,
+  "scenarios": [
+    {"id": "valid-run", "expected_status": "validated", "purpose": "complete bound run passes"},
+    {"id": "tampered-report", "expected_status": "unverified_gaps", "purpose": "edited report is rejected"},
+    {"id": "missing-coverage", "expected_status": "unverified_gaps", "purpose": "missing required artifact is rejected"},
+    {"id": "foreign-access-id", "expected_status": "unverified_gaps", "purpose": "source ID outside registry is rejected"}
+  ]
+}

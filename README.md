@@ -142,6 +142,7 @@ hybrid-deep-research/
 ├── .gitignore
 ├── scripts/                      # Deterministic runtime (stdlib Python)
 │   ├── cli.py                    # Provider-neutral `hdr` command router
+│   ├── benchmark_smoke.py        # Offline integrity benchmark
 │   ├── source_registry.py        # Frozen source registry — URL fabrication impossible
 │   ├── claim_ledger.py           # Claim ledger with evidence links
 │   ├── check_sources.py          # HTTP accessibility classification
@@ -158,6 +159,7 @@ hybrid-deep-research/
 │   ├── research_state.py         # Global budgets + adaptive stop + per-subtopic saturation
 │   └── ...                       # io_utils, report_model, benchmark
 ├── .github/workflows/test.yml  # Python 3.10–3.13 CI
+├── benchmarks/                  # Reproducible benchmark documentation
 ├── tests/                       # Unit/integration tests
 ├── fixtures/                     # Valid EN/ES end-to-end fixtures
 ├── evals/                        # Benchmark questions
@@ -170,6 +172,18 @@ hybrid-deep-research/
 ```
 
 LLMs make semantic decisions. The runtime scripts enforce invariants. Run `python3 -m pytest tests/` to verify. The runtime layer is required. A run without frozen registry and ledger, structural verification, complete source access, coverage, escalation and fact-check artifacts is incomplete and never marked `validated`. `--semantic-verification passed` records a model result, but cannot replace the bound fact-check artifact. Artifacts carry SHA-256 identities for the exact report body, claim ledger and source registry they checked.
+
+## Benchmarking
+
+Track whether the skill actually improves over time — not just "tests pass":
+
+First run the offline integrity smoke benchmark. It uses no model, search backend, or network and proves that a valid bound run passes while report/artifact tampering is rejected:
+
+```bash
+hdr benchmark-smoke --json
+```
+
+For answer-quality experiments, use the fixed question set in `evals/questions.json`. Run the same question IDs with a baseline agent and with Hybrid Deep Research, then compare the stored metrics. The smoke benchmark and the answer-quality benchmark are intentionally separate: one measures runtime integrity, the other measures research outcomes.
 
 ## Benchmarking
 

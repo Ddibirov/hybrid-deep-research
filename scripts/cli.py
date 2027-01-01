@@ -18,6 +18,7 @@ COMMANDS = {
     "coverage": ("check_coverage.py", "Check claim/source coverage."),
     "escalations": ("escalations.py", "Build escalation artifact."),
     "finalize": ("finalize_report.py", "Finalize a report when all gates pass."),
+    "benchmark-smoke": ("benchmark_smoke.py", "Run the offline evidence-integrity benchmark."),
 }
 
 
