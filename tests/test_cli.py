@@ -20,6 +20,7 @@ class CliTests(unittest.TestCase):
         self.assertIn("hdr <command>", output.getvalue())
         self.assertIn("prepare-fact-check", output.getvalue())
         self.assertIn("finalize", output.getvalue())
+        self.assertIn("demo", output.getvalue())
 
     def test_dispatches_verify_to_existing_script(self):
         with patch.object(cli.runpy, "run_path") as run_path:
@@ -44,6 +45,13 @@ class CliTests(unittest.TestCase):
             rc = cli.main(["does-not-exist"])
         self.assertEqual(rc, 2)
         self.assertIn("unknown command", error.getvalue())
+
+    def test_dispatches_demo_to_demo_script(self):
+        with patch.object(cli.runpy, "run_path") as run_path:
+            rc = cli.main(["demo"])
+        self.assertEqual(rc, 0)
+        script = run_path.call_args.args[0]
+        self.assertEqual(Path(script).name, "demo.py")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,37 @@
 # Hybrid Deep Research
 
+> A provider-neutral research pipeline that makes every answer auditable.
+
+[![CI](https://github.com/Ddibirov/hybrid-deep-research/actions/workflows/test.yml/badge.svg)](https://github.com/Ddibirov/hybrid-deep-research/actions/workflows/test.yml)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 A multi-round hybrid research pipeline for AI agents. Combines iterative deepening, parallel subagents, a director/investigator pattern, social signal collection (Reddit, X, Hacker News, YouTube, GitHub), pre-synthesis quality filtering, and deterministic URL verification.
+
+The core answer is a small, deterministic evidence layer that binds claims, sources, access checks, coverage, fact-checks, and the final report together. Codex, Hermes, LangGraph, CrewAI, or another orchestrator can run the research. The same gates decide whether the result is complete.
+
+## Try it in one minute
+
+The repository includes an offline demo that needs no API key, model, search backend, or network access:
+
+```bash
+git clone https://github.com/Ddibirov/hybrid-deep-research.git
+cd hybrid-deep-research
+python -m pip install -e .
+hdr demo
+```
+
+The demo runs four integrity scenarios. It accepts a complete bound run and deliberately rejects a tampered report, missing coverage, and a foreign source-access record. For machine-readable output, use `hdr benchmark-smoke --json`.
+
+For a real run, pair the deterministic core with an agent orchestrator and follow the contract in [`SKILL.md`](SKILL.md):
+
+```bash
+hdr verify report.md --registry source_registry.json --claims claims.jsonl
+hdr finalize report.md --manifest report_manifest.json --registry source_registry.json \
+  --claims claims.jsonl --semantic-verification passed
+```
+
+The final command can only mark a report `validated` when the bound artifacts agree with the exact report body.
 
 ## What It Does
 
@@ -56,6 +87,16 @@ Depth defaults to `moderate` — no guessing from question complexity. Override 
 - **Date grounding** — current date preamble prevents stale queries from training cutoff
 - **Crash recovery** — state persists after each phase in `state.json`
 
+## Why this exists
+
+Research agents are good at finding and synthesizing information, but a polished answer can still hide a dead link, an unsupported number, a missing source, or a report that no longer matches the artifacts used to check it. Hybrid Deep Research separates those concerns:
+
+- **Agents explore.** The orchestrator chooses queries, delegates investigators, and writes the report.
+- **The runtime proves.** Standard-library scripts enforce identity, provenance, coverage, access health, escalation, and finalization invariants.
+- **People decide.** Semantic fact-checking and unresolved contradictions remain visible instead of being silently converted into confidence.
+
+This is an evidence contract. It does not claim that one model or benchmark is universally better than another.
+
 ## Installation
 
 ### Codex-first / standalone core
@@ -106,7 +147,7 @@ Hermes is not required by the runtime or by the Codex workflow.
   - **HTTP requests** via curl or equivalent (for GitHub API, HN Algolia API, Reddit JSON)
 - A search backend (e.g., SearXNG, or any web search API)
 - Optional but recommended for Reddit: authenticated access via [rdt-cli](https://github.com/htsummersky/rdt-cli) + `browser-cookie3` (reads Chrome cookies automatically, no manual export needed). Without it, Reddit sources are marked `[LACK_OF_DATA]` — there is intentionally no `site:reddit.com` fallback, since it returns irrelevant results for niche topics and lets the model fake coverage.
-- Optional: an X/Twitter provider executable accepting `--query`, `--limit`, and `--json`; without it, X returns `[LACK_OF_DATA: X]`. YouTube transcript tools remain optional.
+- Optional: an X/Twitter provider executable accepting `--query`, `--limit`, and `--json`; without it, X returns `[LACK_OF_DATA: X]`. YouTube transcript tools remain optional and are not part of the default Codex-first demo.
 
 ## Configuration
 
