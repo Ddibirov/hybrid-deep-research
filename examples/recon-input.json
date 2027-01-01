@@ -1,0 +1,34 @@
+{
+  "question": "What is the current signal?",
+  "generated_at": "2027-01-01T12:00:00Z",
+  "providers": {
+    "web": {
+      "status": "ok",
+      "findings": [
+        {
+          "title": "Web result",
+          "url": "https://example.com/a",
+          "text": "A web signal.",
+          "signal_type": "fact",
+          "confidence": 0.8
+        }
+      ]
+    },
+    "reddit": {
+      "status": "unavailable",
+      "reason": "no Reddit session"
+    },
+    "x": {
+      "status": "ok",
+      "findings": [
+        {
+          "title": "Social result",
+          "url": "https://x.com/a/status/1",
+          "text": "A social signal.",
+          "signal_type": "community",
+          "confidence": 0.4
+        }
+      ]
+    }
+  }
+}

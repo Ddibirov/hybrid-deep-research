@@ -43,6 +43,14 @@ hdr brief findings.json --output brief.md
 
 The brief is not a validated Deep Research report. When the open questions or source limits matter, escalate with `hdr research "<question>"` through the full orchestration and evidence-gate workflow in `SKILL.md`. See [`examples/brief-input.json`](examples/brief-input.json) and [`examples/brief-output.md`](examples/brief-output.md).
 
+External orchestrators can feed a provider-neutral envelope to `hdr recon`:
+
+```bash
+hdr recon recon-input.json --output brief.md
+```
+
+The envelope contains `question`, `generated_at`, and a `providers` object keyed by `web`, `reddit`, `x`, `github`, and `hacker_news`. Each provider returns `status: ok` with normalized findings or `status: unavailable` with a reason. Missing or unavailable providers become explicit `[LACK_OF_DATA]` signals. The runtime normalizes and validates the findings, but it does not search, call APIs, or invent claims. See [`examples/recon-input.json`](examples/recon-input.json) and [`examples/recon-output.md`](examples/recon-output.md).
+
 ## See a finished research artifact
 
 The offline demo proves the gates. This historical example shows the user-facing result those gates protect:

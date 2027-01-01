@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.4.0
+
+- Added `hdr recon`, a provider-neutral boundary for normalized web, Reddit, X, GitHub, and Hacker News findings.
+- Missing or unavailable providers now become explicit `[LACK_OF_DATA]` signals before the existing brief renderer runs.
+- Added provider-envelope examples and normalization regression tests without adding live search or paid API calls.
+
 ## 5.3.0
 
 - Added `hdr brief`, a deterministic short reconnaissance brief for structured findings.

@@ -21,6 +21,7 @@ COMMANDS = {
     "benchmark-smoke": ("benchmark_smoke.py", "Run the offline evidence-integrity benchmark."),
     "demo": ("demo.py", "Run the one-minute offline evidence demo."),
     "brief": ("brief.py", "Render a deterministic short reconnaissance brief."),
+    "recon": ("recon.py", "Normalize provider findings into a short brief."),
     "benchmark-compare": ("compare_benchmarks.py", "Compare paired baseline and candidate runs."),
     "x-search": ("x_search.py", "Search or normalize optional X/Twitter results."),
 }
