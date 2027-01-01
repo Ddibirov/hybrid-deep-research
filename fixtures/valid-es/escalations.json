@@ -2,8 +2,8 @@
   "generated_at": "2026-08-10T12:00:00Z",
   "claims_sha256": "61a835aafdd038b6315e2997fbd802af2fa85698411e3dc39d34f489a71065b4",
   "registry_sha256": "7754f9085b691e97bf9b6e87b363f1beb0b605d378af1f4b31e761f8ec426782",
-  "fact_check_sha256": "3c9a03f4dbf05141e12b75206ebe3f30f0bd8f1847b8794a0f1dc179950bf1e2",
+  "fact_check_sha256": "60cdcb413fcadb31cfe5bdfc795c160e4838d2ef357ddba9f628ccfaebf7459c",
   "status": "clean",
   "escalations": [],
-  "artifact_sha256": "e5b534e34ee851759593c13017eee6cd6760470c7663d49d2219709c8fe4d143"
+  "artifact_sha256": "7da96802dfa83f9b839121a706ec09dfedf5134cc42f9e63cb40c78d5243e35f"
 }

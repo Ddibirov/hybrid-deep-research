@@ -691,6 +691,9 @@ Recency: {PASS / FAIL}
      "verdict": "supported | refuted | not_found",
      "rationale": "1-3 sentences; for refuted, quote what the source actually says",
      "evidence_source_id": "S9",
+     "task_sha256": "copy from task",
+     "report_alignment": "consistent | inconsistent",
+     "numeric_check": {"match": "match | mismatch | none", "claimed": [], "found": []},
      "checked_at": "ISO-8601"
    }
    ```

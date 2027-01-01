@@ -13,9 +13,11 @@ class FinalizerTests(unittest.TestCase):
         report.write_text(f'''---\nstatus: {draft_status}\ntopic: Example\nrounds: 1\nsources_count: 999\nsemantic_verification: passed\nstructural_validation: passed\n---\n# Example\n\n## Findings\nVersion is 1.2.3 [S1] <!-- claims:C1 -->\n\n## Sources\n[S1] Official — https://example.com/source\n''',encoding='utf-8')
         manifest.write_text(json.dumps({'status':'pending','topic':'Example','rounds':1}),encoding='utf-8')
         from evidence_integrity import frozen_inputs, stamp_artifact
+        from fact_check_claims import report_tasks
         from claim_ledger import load_ledger, ledger_digest
         from source_registry import load_registry, registry_digest
         snapshot = frozen_inputs(claims, registry, report)
+        task_hash = report_tasks(snapshot)['C1']['task_sha256']
         fact = stamp_artifact({
             'generated_at': '2026-08-10T12:00:00Z',
             'claims_sha256': ledger_digest(load_ledger(claims)),
@@ -26,6 +28,7 @@ class FinalizerTests(unittest.TestCase):
             'problems': [], 'numeric_precision': {'claims_with_numbers': 1, 'exact': 1, 'rate': 1.0},
             'verdicts_detail': {'C1': {
                 'claim_id': 'C1', 'verdict': 'supported', 'evidence_source_id': 'S1',
+                'task_sha256': task_hash, 'report_alignment': 'consistent',
                 'numeric_check': {'match': 'match', 'claimed': ['1.2.3'], 'found': ['1.2.3']},
             }},
         })

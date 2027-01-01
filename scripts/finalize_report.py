@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 from claim_ledger import load_ledger
+from fact_check_claims import report_tasks
 from evidence_integrity import (
     artifact_digest,
     frozen_inputs,
@@ -75,7 +76,7 @@ def _load_required(path: Path | None, label: str, errors: list[str]) -> dict | N
         return None
 
 
-def _fact_check_complete(data: dict | None, claims: list[dict], errors: list[str]) -> bool:
+def _fact_check_complete(data: dict | None, claims: list[dict], errors: list[str], expected_tasks: dict | None = None) -> bool:
     if data is None:
         return False
     details = data.get("verdicts_detail")
@@ -83,9 +84,21 @@ def _fact_check_complete(data: dict | None, claims: list[dict], errors: list[str
     if not isinstance(details, dict) or set(details) != expected:
         errors.append("fact-check must contain exactly one verdict for every claim")
         return False
-    if any(item.get("verdict") != "supported" for item in details.values()):
-        errors.append("fact-check contains a non-supported verdict")
-        return False
+    for cid, item in details.items():
+        if item.get("verdict") != "supported":
+            errors.append("fact-check contains a non-supported verdict")
+            return False
+        if expected_tasks is not None:
+            task = expected_tasks.get(cid)
+            if not task or item.get("task_sha256") != task.get("task_sha256"):
+                errors.append(f"fact-check task_sha256 mismatch for {cid}")
+                return False
+            if item.get("report_alignment") != "consistent":
+                errors.append(f"fact-check report_alignment is not consistent for {cid}")
+                return False
+            if item.get("evidence_source_id") not in {e["source_id"] for e in task["evidence_sources"]}:
+                errors.append(f"fact-check evidence source mismatch for {cid}")
+                return False
     precision = data.get("numeric_precision")
     numeric_claims = sum(bool(claim.get("claim") and __import__("re").search(r"\d", claim["claim"])) for claim in claims)
     if not isinstance(precision, dict) or precision.get("claims_with_numbers") != numeric_claims or precision.get("exact") != numeric_claims:
@@ -121,6 +134,7 @@ def finalize(
         snapshot = None
     registry = snapshot.registry if snapshot else {}
     claims = snapshot.claims if snapshot else ledger.get("claims", [])
+    expected_tasks = report_tasks(snapshot) if snapshot else None
 
     _, body = parse_frontmatter(report_path.read_text(encoding="utf-8"))
     _, sources_text = split_sources(body)
@@ -141,7 +155,7 @@ def finalize(
             errors.extend(validate_fact_check(fact_check, ledger, registry, snapshot.digests["report_sha256"]))
         if escalations:
             errors.extend(validate_escalations(escalations, ledger, registry, fact_check))
-    if not _fact_check_complete(fact_check, claims, errors):
+    if not _fact_check_complete(fact_check, claims, errors, expected_tasks):
         pass
     if coverage_artifact and coverage_artifact.get("status") != "pass":
         errors.append("coverage artifact does not pass")
@@ -172,7 +186,7 @@ def finalize(
         and coverage_artifact is not None and coverage_artifact.get("status") == "pass"
         and escalations is not None and escalations.get("status") == "clean"
         and access_status == "complete" and coverage == "complete"
-        and _fact_check_complete(fact_check, claims, [])
+        and _fact_check_complete(fact_check, claims, [], expected_tasks)
     )
     status = "validated" if eligible else "unverified_gaps"
     if escalations and escalations.get("status") == "needs_review":

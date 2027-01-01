@@ -31,7 +31,7 @@
         ]
       },
       "report_alignment": "consistent",
-      "task_sha256": "fixture-task"
+      "task_sha256": "cfc45ad12c7c027af123ccd4686c1f486d63dc22aa0e04a095396ccd422fa9d8"
     },
     "C2": {
       "claim_id": "C2",
@@ -48,8 +48,8 @@
         ]
       },
       "report_alignment": "consistent",
-      "task_sha256": "fixture-task"
+      "task_sha256": "12bd23eab2d44e4c7281ed528382ad5bfcc9a343d37a49197b9caff6011e7c50"
     }
   },
-  "artifact_sha256": "d52df5934b85768fab29dadcedde73dc56e407084b3bc08cb493ac80371758fd"
+  "artifact_sha256": "13a532a0aaf89bc29bc49a49ebd447380a1b2274e00080698257a2570fc04e4e"
 }
