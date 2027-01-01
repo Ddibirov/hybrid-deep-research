@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from io_utils import atomic_write_json, digest_object, file_lock, normalize_url, sha256_text, utc_now
+from io_utils import atomic_write_json, digest_object, file_lock, strict_json_loads, normalize_url, sha256_text, utc_now
 
 VERSION = 1
 
@@ -28,7 +28,7 @@ def init_registry(path: Path) -> dict:
 
 
 def load_registry(path: Path) -> dict:
-    return json.loads(Path(path).read_text(encoding='utf-8'))
+    return strict_json_loads(Path(path).read_text(encoding='utf-8'))
 
 
 def add_source(

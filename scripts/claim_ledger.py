@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from io_utils import atomic_write_text, digest_object, file_lock, utc_now
+from io_utils import atomic_write_text, digest_object, file_lock, strict_json_loads, utc_now
 
 VERSION = 1
 
@@ -34,11 +34,17 @@ def init_ledger(path: Path) -> dict:
 def load_ledger(path: Path) -> dict:
     meta: dict = {'version': VERSION, 'frozen': False}
     claims: list[dict] = []
+    seen_meta = False
     for line in Path(path).read_text(encoding='utf-8').splitlines():
         if not line.strip():
             continue
-        item = json.loads(line)
+        item = strict_json_loads(line)
+        if not isinstance(item, dict):
+            raise ValueError('ledger row must be an object')
         if '_meta' in item:
+            if seen_meta or len(item) != 1 or not isinstance(item['_meta'], dict):
+                raise ValueError('invalid or duplicate ledger metadata')
+            seen_meta = True
             meta = item['_meta']
         else:
             claims.append(item)

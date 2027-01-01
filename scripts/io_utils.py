@@ -18,6 +18,22 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
+def strict_json_loads(text: str):
+    """Reject ambiguous objects and non-JSON numeric constants in evidence."""
+    def unique(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate JSON key: {key}")
+            obj[key] = value
+        return obj
+
+    def invalid(value):
+        raise ValueError(f"invalid JSON number: {value}")
+
+    return json.loads(text, object_pairs_hook=unique, parse_constant=invalid)
+
+
 def canonical_json(data: object) -> str:
     return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
 
