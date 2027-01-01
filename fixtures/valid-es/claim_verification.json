@@ -1,0 +1,55 @@
+{
+  "generated_at": "2026-08-10T12:00:00Z",
+  "claims_sha256": "61a835aafdd038b6315e2997fbd802af2fa85698411e3dc39d34f489a71065b4",
+  "registry_sha256": "7754f9085b691e97bf9b6e87b363f1beb0b605d378af1f4b31e761f8ec426782",
+  "report_sha256": "95bd811baafb3cd99eec754717e9b6ae2502f6279955ea0703858b5374b168ee",
+  "total_claims_with_evidence": 2,
+  "verdicts": 2,
+  "supported": 2,
+  "refuted": 0,
+  "not_found": 0,
+  "missing_verdicts": [],
+  "problems": [],
+  "numeric_precision": {
+    "claims_with_numbers": 2,
+    "exact": 2,
+    "rate": 1.0
+  },
+  "verdicts_detail": {
+    "C1": {
+      "claim_id": "C1",
+      "verdict": "supported",
+      "rationale": "Fixture evidence directly supports the claim.",
+      "evidence_source_id": "S1",
+      "numeric_check": {
+        "match": "match",
+        "claimed": [
+          "1.2.3"
+        ],
+        "found": [
+          "1.2.3"
+        ]
+      },
+      "report_alignment": "consistent",
+      "task_sha256": "fixture-task"
+    },
+    "C2": {
+      "claim_id": "C2",
+      "verdict": "supported",
+      "rationale": "Fixture evidence directly supports the claim.",
+      "evidence_source_id": "S1",
+      "numeric_check": {
+        "match": "match",
+        "claimed": [
+          "2026-08-10"
+        ],
+        "found": [
+          "2026-08-10"
+        ]
+      },
+      "report_alignment": "consistent",
+      "task_sha256": "fixture-task"
+    }
+  },
+  "artifact_sha256": "3c9a03f4dbf05141e12b75206ebe3f30f0bd8f1847b8794a0f1dc179950bf1e2"
+}

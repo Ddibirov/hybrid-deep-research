@@ -1,0 +1,9 @@
+{
+  "generated_at": "2026-08-10T12:00:00Z",
+  "claims_sha256": "61a835aafdd038b6315e2997fbd802af2fa85698411e3dc39d34f489a71065b4",
+  "registry_sha256": "7754f9085b691e97bf9b6e87b363f1beb0b605d378af1f4b31e761f8ec426782",
+  "status": "pass",
+  "claims_checked": 2,
+  "gaps": [],
+  "artifact_sha256": "bfbff236c48b37b3ed3a2c2434295dfa8790975084f67cc828e7bbfeb6387487"
+}

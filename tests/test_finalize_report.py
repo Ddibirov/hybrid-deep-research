@@ -12,6 +12,38 @@ class FinalizerTests(unittest.TestCase):
         init_ledger(claims); add_claim(claims,claim='Version is 1.2.3',claim_class='release',importance='high',evidence=[{'source_id':'S1','support':'direct'}],confidence=claim_confidence,verification=claim_verification); freeze_ledger(claims)
         report.write_text(f'''---\nstatus: {draft_status}\ntopic: Example\nrounds: 1\nsources_count: 999\nsemantic_verification: passed\nstructural_validation: passed\n---\n# Example\n\n## Findings\nVersion is 1.2.3 [S1] <!-- claims:C1 -->\n\n## Sources\n[S1] Official — https://example.com/source\n''',encoding='utf-8')
         manifest.write_text(json.dumps({'status':'pending','topic':'Example','rounds':1}),encoding='utf-8')
+        from evidence_integrity import frozen_inputs, stamp_artifact
+        from claim_ledger import load_ledger, ledger_digest
+        from source_registry import load_registry, registry_digest
+        snapshot = frozen_inputs(claims, registry, report)
+        fact = stamp_artifact({
+            'generated_at': '2026-08-10T12:00:00Z',
+            'claims_sha256': ledger_digest(load_ledger(claims)),
+            'registry_sha256': registry_digest(load_registry(registry)),
+            'report_sha256': snapshot.digests['report_sha256'],
+            'total_claims_with_evidence': 1, 'verdicts': 1, 'supported': 1,
+            'refuted': 0, 'not_found': 0, 'missing_verdicts': [],
+            'problems': [], 'numeric_precision': {'claims_with_numbers': 1, 'exact': 1, 'rate': 1.0},
+            'verdicts_detail': {'C1': {
+                'claim_id': 'C1', 'verdict': 'supported', 'evidence_source_id': 'S1',
+                'numeric_check': {'match': 'match', 'claimed': ['1.2.3'], 'found': ['1.2.3']},
+            }},
+        })
+        (tmp/'claim_verification.json').write_text(json.dumps(fact), encoding='utf-8')
+        (tmp/'source_access.json').write_text(json.dumps(stamp_artifact({
+            'version': 1, 'registry_sha256': registry_digest(load_registry(registry)),
+            'checked_at': '2026-08-10T12:00:00Z', 'sources': {'S1': {'status': 'ok', 'http_code': 200}},
+        })), encoding='utf-8')
+        (tmp/'coverage.json').write_text(json.dumps(stamp_artifact({
+            'generated_at': '2026-08-10T12:00:00Z', 'claims_sha256': ledger_digest(load_ledger(claims)),
+            'registry_sha256': registry_digest(load_registry(registry)), 'status': 'pass',
+            'claims_checked': 1, 'gaps': [],
+        })), encoding='utf-8')
+        (tmp/'escalations.json').write_text(json.dumps(stamp_artifact({
+            'generated_at': '2026-08-10T12:00:00Z', 'claims_sha256': ledger_digest(load_ledger(claims)),
+            'registry_sha256': registry_digest(load_registry(registry)),
+            'fact_check_sha256': fact['artifact_sha256'], 'status': 'clean', 'escalations': [],
+        })), encoding='utf-8')
         return report,manifest,registry,claims
 
     def test_finalizer_overrides_self_certification_and_validates(self):
@@ -42,7 +74,7 @@ class FinalizerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             report,manifest,registry,claims=self.make_artifacts(tmp)
             data=load_registry(registry); data['frozen']=False; registry.write_text(json.dumps(data),encoding='utf-8')
-            with self.assertRaises(RuntimeError): finalize(report,manifest,registry,claims,semantic_verification='passed')
+            self.assertEqual(finalize(report,manifest,registry,claims,semantic_verification='passed')['status'], 'unverified_gaps')
 
     def test_escalations_needs_review_forbids_validated(self):
         from finalize_report import finalize
@@ -62,7 +94,6 @@ class FinalizerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             report,manifest,registry,claims=self.make_artifacts(tmp)
             esc=Path(tmp)/'escalations.json'
-            esc.write_text(json.dumps({'status':'clean','escalations':[]}),encoding='utf-8')
             result=finalize(report,manifest,registry,claims,semantic_verification='passed',escalations_path=esc)
             self.assertEqual(result['status'],'validated')
 
@@ -73,11 +104,43 @@ class IntegrityFinalizerTests(FinalizerTests):
         with tempfile.TemporaryDirectory() as tmp:
             report,manifest,registry,claims=self.make_artifacts(tmp)
             data=load_registry(registry); data['sources'][0]['title']='tampered'; registry.write_text(json.dumps(data),encoding='utf-8')
-            with self.assertRaises(RuntimeError): finalize(report,manifest,registry,claims,semantic_verification='passed')
+            self.assertEqual(finalize(report,manifest,registry,claims,semantic_verification='passed')['status'], 'unverified_gaps')
 
     def test_tampered_frozen_claim_ledger_is_rejected(self):
         from finalize_report import finalize
         with tempfile.TemporaryDirectory() as tmp:
             report,manifest,registry,claims=self.make_artifacts(tmp)
             text=claims.read_text().replace('Version is 1.2.3','Version is 9.9.9'); claims.write_text(text)
-            with self.assertRaises(RuntimeError): finalize(report,manifest,registry,claims,semantic_verification='passed')
+            self.assertEqual(finalize(report,manifest,registry,claims,semantic_verification='passed')['status'], 'unverified_gaps')
+
+class EvidenceIntegrityRegressionTests(FinalizerTests):
+    def test_report_edit_cannot_be_validated_by_semantic_flag(self):
+        from finalize_report import finalize
+        with tempfile.TemporaryDirectory() as tmp:
+            report, manifest, registry, claims = self.make_artifacts(tmp)
+            report.write_text(report.read_text().replace("1.2.3", "9.9.9", 1), encoding="utf-8")
+            result = finalize(report, manifest, registry, claims, semantic_verification="passed")
+            self.assertNotEqual(result["status"], "validated")
+            self.assertTrue(any("report_sha256" in e or "task" in e for e in result["validator_errors"]))
+
+    def test_missing_access_and_fact_check_cannot_validate(self):
+        from finalize_report import finalize
+        with tempfile.TemporaryDirectory() as tmp:
+            report, manifest, registry, claims = self.make_artifacts(tmp)
+            (Path(tmp) / "source_access.json").unlink()
+            (Path(tmp) / "claim_verification.json").unlink()
+            result = finalize(report, manifest, registry, claims, semantic_verification="passed")
+            self.assertEqual(result["status"], "unverified_gaps")
+            self.assertTrue(any("artifact is missing" in e for e in result["validator_errors"]))
+
+    def test_foreign_source_access_id_and_hash_cannot_validate(self):
+        from finalize_report import finalize
+        with tempfile.TemporaryDirectory() as tmp:
+            report, manifest, registry, claims = self.make_artifacts(tmp)
+            path = Path(tmp) / "source_access.json"
+            data = json.loads(path.read_text())
+            data["sources"]["S999"] = data["sources"]["S1"]
+            path.write_text(json.dumps(data), encoding="utf-8")
+            result = finalize(report, manifest, registry, claims, semantic_verification="passed")
+            self.assertNotEqual(result["status"], "validated")
+            self.assertTrue(any("source_access" in e for e in result["validator_errors"]))
