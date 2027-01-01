@@ -280,9 +280,10 @@ Hacker News:
   Extract: title, points, comment count, top comments, date
 
 X/Twitter:
-  Use web_search("{query} site:x.com") as the primary method.
-  If a dedicated X/Twitter CLI tool is available, use it for engagement data.
-  Extract: tweet text, engagement, author credibility
+  Use the optional `hdr x-search` provider when it is configured; it returns normalized posts and engagement.
+  Web-search snippets for `site:x.com` may be used for discovery only, not as verified post content.
+  If the provider is unavailable or rate-limited, mark `[LACK_OF_DATA: X]` and continue.
+  Extract: tweet text, engagement, author credibility, permalink
 
 YouTube:
   Use web_search("{query} site:youtube.com") to find relevant videos.

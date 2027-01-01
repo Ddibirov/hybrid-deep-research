@@ -333,13 +333,13 @@ Detailed role prompts in `references/roles.md`.
   - Follow-up questions (if applicable)
   Drop everything else. No raw page content. No navigation text. No boilerplate. If a finding's evidence exceeds 200 words, compress to key data points only. This prevents context overflow in Synthesist.
 - Web queries: use `web_search` tool
-- Social queries: Reddit requires authenticated curl with cookies.txt (Reddit blocks unauthenticated JSON/RSS with 403 Cloudflare). Use `curl --cookie cookies.txt` for Reddit JSON API (cookies.txt exported from Chrome — see your agent framework's cookie export method). If cookies are unavailable, mark Reddit as `[LACK_OF_DATA]` — do NOT fall back to `site:` search (returns irrelevant results for niche topics, lets the LLM fake coverage). See `references/roles.md` for details.
+- Social queries: X may use the optional `x-search` provider adapter; when no provider or credentials are available, mark `[LACK_OF_DATA: X]` and continue. Reddit requires authenticated curl with cookies.txt (Reddit blocks unauthenticated JSON/RSS with 403 Cloudflare). Use `curl --cookie cookies.txt` for Reddit JSON API (cookies.txt exported from Chrome — see your agent framework's cookie export method). If cookies are unavailable, mark Reddit as `[LACK_OF_DATA]` — do NOT fall back to `site:` search (returns irrelevant results for niche topics, lets the LLM fake coverage). See `references/roles.md` for details.
 - GitHub queries: use GitHub API via `curl`
 - All investigators must cite URLs and dates
 - **Register sources after each round:** The orchestrator (parent agent) registers every unique URL from investigator findings into the source registry. Never skip this — the registry is the single source of truth for the report's citations:
   ```bash
   python3 scripts/source_registry.py add "$RUN/source_registry.json" \
-    --title "..." --url "..." --source-type "web|reddit|hn|github|youtube" \
+    --title "..." --url "..." --source-type "web|reddit|x|hn|github|youtube" \
     --date "YYYY-MM-DD|unknown" --finding-file "raw_findings/{subtopic}.md"
   ```
   The command assigns a stable `S#` and deduplicates canonical URLs.
@@ -352,7 +352,7 @@ Detailed role prompts in `references/roles.md`.
   ```
   A factual claim with no evidence source stays `unverified`; do not write it as established fact later.
 - **Rate limit handling:** If any HTTP request returns 429 or 5xx, immediately mark that query as `[SOURCE_ERROR: RATE_LIMIT]` or `[SOURCE_ERROR: SERVER_DOWN]` and move on. Do NOT retry. Do NOT treat a failed request as "no data found."
-- **Fallback for blocked APIs:** If GitHub API returns 401/403/429, fall back to `web_search(query="{query} site:github.com")`. Mark the source as `[FALLBACK: web_search]` in findings. Reddit has NO fallback: if the authenticated path fails, mark `[LACK_OF_DATA]` — never fake coverage with `site:reddit.com` search.
+- **Fallback for blocked APIs:** If GitHub API returns 401/403/429, fall back to `web_search(query="{query} site:github.com")`. Mark the source as `[FALLBACK: web_search]` in findings. Reddit has NO fallback: if the authenticated path fails, mark `[LACK_OF_DATA]` — never fake coverage with `site:reddit.com` search. X follows the same rule: no provider or rate-limit failure means `[LACK_OF_DATA: X]`.
 - **Agent failure recovery:** If a subagent crashes, times out, or returns no usable output:
   1. Retry once with the same goal
   2. If retry fails → mark subtopic as `[AGENT_FAILED: {subtopic}]` in Gap Check

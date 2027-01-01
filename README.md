@@ -106,7 +106,7 @@ Hermes is not required by the runtime or by the Codex workflow.
   - **HTTP requests** via curl or equivalent (for GitHub API, HN Algolia API, Reddit JSON)
 - A search backend (e.g., SearXNG, or any web search API)
 - Optional but recommended for Reddit: authenticated access via [rdt-cli](https://github.com/htsummersky/rdt-cli) + `browser-cookie3` (reads Chrome cookies automatically, no manual export needed). Without it, Reddit sources are marked `[LACK_OF_DATA]` — there is intentionally no `site:reddit.com` fallback, since it returns irrelevant results for niche topics and lets the model fake coverage.
-- Optional: X/Twitter CLI, YouTube transcript tool (falls back to `site:` search)
+- Optional: an X/Twitter provider executable accepting `--query`, `--limit`, and `--json`; without it, X returns `[LACK_OF_DATA: X]`. YouTube transcript tools remain optional.
 
 ## Configuration
 
@@ -143,6 +143,7 @@ hybrid-deep-research/
 ├── scripts/                      # Deterministic runtime (stdlib Python)
 │   ├── cli.py                    # Provider-neutral `hdr` command router
 │   ├── benchmark_smoke.py        # Offline integrity benchmark
+│   ├── x_search.py               # Optional X/Twitter provider adapter
 │   ├── source_registry.py        # Frozen source registry — URL fabrication impossible
 │   ├── claim_ledger.py           # Claim ledger with evidence links
 │   ├── check_sources.py          # HTTP accessibility classification
