@@ -7,7 +7,7 @@ from dataclasses import dataclass
 CITATION_RE = re.compile(r"\[(S\d+)\]")
 CLAIM_MARKER_RE = re.compile(r"<!--\s*claims:\s*([C\d,\s]+)\s*-->", re.IGNORECASE)
 URL_RE = re.compile(r"https?://[^\s)>]+")
-SOURCES_HEADINGS = {"sources", "references", "fuentes", "referencias"}
+SOURCES_HEADINGS = {"sources", "references", "fuentes", "referencias", "источники"}
 SOURCE_LINE_RE = re.compile(
     r"^\s*(?:[-*+]\s+)?\[(S\d+)\]\s+(.+?)\s+[—–-]\s+(https?://\S+?)(?:\s+\(.*\))?\s*$"
 )

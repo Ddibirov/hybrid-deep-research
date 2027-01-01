@@ -79,6 +79,14 @@ structural_validation: pending
         text = self.v6_report("La versión estable es 1.2.3 [S1] <!-- claims:C1 -->", heading="Fuentes")
         self.assertEqual(self.run_v6(text), [])
 
+    def test_russian_istochniki_heading_passes(self):
+        text = self.v6_report("Стабильный выпуск — 1.2.3 [S1] <!-- claims:C1 -->", heading="Источники")
+        self.assertEqual(self.run_v6(text), [])
+
+    def test_russian_heading_is_case_insensitive(self):
+        text = self.v6_report("Стабильный выпуск — 1.2.3 [S1] <!-- claims:C1 -->", heading="ИСТОЧНИКИ")
+        self.assertEqual(self.run_v6(text), [])
+
     def test_source_separator_variants_pass(self):
         for sep in ("—", "–", "-"):
             with self.subTest(sep=sep):
