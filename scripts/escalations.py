@@ -31,7 +31,7 @@ import json
 import sys
 from pathlib import Path
 
-from evidence_integrity import stamp_artifact
+from evidence_integrity import read_object, stamp_artifact
 from claim_ledger import load_ledger, ledger_digest
 from source_registry import registry_digest
 from io_utils import atomic_write_json, utc_now
@@ -42,8 +42,8 @@ ACTIONS = ("re-anchor", "drop", "keep-with-caveat")
 
 def _load_json(path: Path) -> dict | None:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        return read_object(path)
+    except (OSError, ValueError):
         return None
 
 
@@ -55,23 +55,24 @@ def build(
     registry = load_registry(registry_path)
     sources = {s["id"]: s for s in registry.get("sources", [])}
 
-    claims: list[dict] = []
-    for line in Path(claims_path).read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            item = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if "_meta" not in item and item.get("id"):
-            claims.append(item)
+    claims = load_ledger(claims_path).get("claims", [])
     by_id = {c["id"]: c for c in claims}
 
     verdicts: dict[str, dict] = {}
-    if fact_check_path is not None and fact_check_path.exists():
-        fc = _load_json(fact_check_path) or {}
-        verdicts = fc.get("verdicts_detail") or {}
+    fact_check_data = None
+    if fact_check_path is not None:
+        if not fact_check_path.exists():
+            raise FileNotFoundError(f"fact-check artifact not found: {fact_check_path}")
+        fact_check_data = _load_json(fact_check_path)
+        if not isinstance(fact_check_data, dict) or not isinstance(fact_check_data.get("verdicts_detail"), dict):
+            raise ValueError("fact-check artifact must contain a verdicts_detail object")
+        verdicts = fact_check_data["verdicts_detail"]
+        valid_verdicts = {"supported", "refuted", "not_found"}
+        if set(verdicts) != set(by_id):
+            raise ValueError("fact-check must contain exactly one verdict per claim")
+        for cid, verdict in verdicts.items():
+            if cid not in by_id or not isinstance(verdict, dict) or verdict.get("verdict") not in valid_verdicts:
+                raise ValueError(f"fact-check contains an invalid claim verdict: {cid}")
 
     escalations: list[dict] = []
     for cid, claim in by_id.items():
@@ -113,9 +114,9 @@ def build(
     has_refuted = any("refuted" in e["reasons"] or "numeric_mismatch" in e["reasons"] for e in escalations)
     status = "needs_review" if has_refuted else ("review_recommended" if escalations else "clean")
     fact_sha = None
-    if fact_check_path is not None and fact_check_path.exists():
+    if fact_check_path is not None and fact_check_data is not None:
         from evidence_integrity import artifact_digest
-        fact_sha = artifact_digest(_load_json(fact_check_path) or {})
+        fact_sha = artifact_digest(fact_check_data)
     return stamp_artifact({
         "generated_at": utc_now(),
         "claims_sha256": ledger_digest(load_ledger(claims_path)),
@@ -142,7 +143,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: registry not found: {args.registry}", file=sys.stderr)
         return 2
 
-    result = build(args.claims, args.registry, args.fact_check)
+    try:
+        result = build(args.claims, args.registry, args.fact_check)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     atomic_write_json(args.out, result)
     print(f"Escalations: {result['status']} — {len(result['escalations'])} claim(s) need attention → {args.out}")
     for e in result["escalations"]:

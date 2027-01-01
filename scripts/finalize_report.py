@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from claim_ledger import load_ledger
-from fact_check_claims import report_tasks
+from fact_check_claims import report_tasks, validate_verdict
 from evidence_integrity import (
     artifact_digest,
     frozen_inputs,
@@ -41,8 +41,9 @@ def _rewrite_frontmatter(path: Path, updates: dict[str, object]) -> None:
             used.add(key)
     for key in sorted(set(values) - used):
         lines.append(f"{key}: {values[key]}")
-    lines.extend(["---", body.lstrip("\n")])
-    atomic_write_text(path, "\n".join(lines).rstrip() + "\n")
+    preserved_body = body
+    lines.append("---")
+    atomic_write_text(path, "\n".join(lines) + "\n" + preserved_body)
 
 
 def _coverage_and_confidence(claims: list[dict]) -> tuple[str, str]:
@@ -93,6 +94,11 @@ def _fact_check_complete(data: dict | None, claims: list[dict], errors: list[str
             if not task or item.get("task_sha256") != task.get("task_sha256"):
                 errors.append(f"fact-check task_sha256 mismatch for {cid}")
                 return False
+            try:
+                validate_verdict(task, item)
+            except ValueError as exc:
+                errors.append(f"fact-check verdict invalid for {cid}: {exc}")
+                return False
             if item.get("report_alignment") != "consistent":
                 errors.append(f"fact-check report_alignment is not consistent for {cid}")
                 return False
@@ -103,6 +109,12 @@ def _fact_check_complete(data: dict | None, claims: list[dict], errors: list[str
     numeric_claims = sum(bool(claim.get("claim") and __import__("re").search(r"\d", claim["claim"])) for claim in claims)
     if not isinstance(precision, dict) or precision.get("claims_with_numbers") != numeric_claims or precision.get("exact") != numeric_claims:
         errors.append("fact-check numeric_precision is incomplete")
+        return False
+    if data.get("problems") != [] or data.get("missing_verdicts") != []:
+        errors.append("fact-check contains missing verdicts or problems")
+        return False
+    if data.get("supported") != len(details) or data.get("refuted") != 0 or data.get("not_found") != 0:
+        errors.append("fact-check counts do not describe an all-supported result")
         return False
     return True
 
@@ -125,8 +137,12 @@ def finalize(
     coverage_path = coverage_path or run_dir / "coverage.json"
     escalations_path = escalations_path or run_dir / "escalations.json"
     fact_check_path = fact_check_path or run_dir / "claim_verification.json"
-    ledger = load_ledger(claims_path)
     errors: list[str] = []
+    try:
+        ledger = load_ledger(claims_path)
+    except (OSError, ValueError) as exc:
+        errors.append(f"claim ledger is invalid: {exc}")
+        ledger = {"meta": {}, "claims": []}
     try:
         snapshot = frozen_inputs(claims_path, registry_path, report_path)
     except (OSError, ValueError, RuntimeError) as exc:

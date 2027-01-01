@@ -2,7 +2,7 @@
   "generated_at": "2026-08-10T12:00:00Z",
   "claims_sha256": "61a835aafdd038b6315e2997fbd802af2fa85698411e3dc39d34f489a71065b4",
   "registry_sha256": "7754f9085b691e97bf9b6e87b363f1beb0b605d378af1f4b31e761f8ec426782",
-  "report_sha256": "08cc945e0075a8f2d0454e05cec1bb9d2c13fdeb78ee66dfdfb90f83adc425f8",
+  "report_sha256": "ea5294bf4b5cc2e6f2e3913e623cd6b01f5ad8ceccde04e5ae3d2f647b5824fb",
   "total_claims_with_evidence": 2,
   "verdicts": 2,
   "supported": 2,
@@ -31,7 +31,8 @@
         ]
       },
       "report_alignment": "consistent",
-      "task_sha256": "cfc45ad12c7c027af123ccd4686c1f486d63dc22aa0e04a095396ccd422fa9d8"
+      "task_sha256": "63614d89134dc76b0474e45e9df2294c3a5eeeac4ff536c97fb63ee3d52be4f9",
+      "checked_at": "2026-08-10T12:00:00Z"
     },
     "C2": {
       "claim_id": "C2",
@@ -48,8 +49,9 @@
         ]
       },
       "report_alignment": "consistent",
-      "task_sha256": "12bd23eab2d44e4c7281ed528382ad5bfcc9a343d37a49197b9caff6011e7c50"
+      "task_sha256": "6b0f07e2c14509d7c3b09a0885419b16843d80d4a2c75ca715f3634293a5c7ab",
+      "checked_at": "2026-08-10T12:00:00Z"
     }
   },
-  "artifact_sha256": "13a532a0aaf89bc29bc49a49ebd447380a1b2274e00080698257a2570fc04e4e"
+  "artifact_sha256": "78fd093a46a6d053c3ec515010e3a374b994acac6f73d63712ad062fccd26181"
 }

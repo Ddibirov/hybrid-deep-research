@@ -29,13 +29,17 @@ class FinalizerTests(unittest.TestCase):
             'verdicts_detail': {'C1': {
                 'claim_id': 'C1', 'verdict': 'supported', 'evidence_source_id': 'S1',
                 'task_sha256': task_hash, 'report_alignment': 'consistent',
+                'rationale': 'Fixture evidence directly supports the claim.',
+                'checked_at': '2026-08-10T12:00:00Z',
                 'numeric_check': {'match': 'match', 'claimed': ['1.2.3'], 'found': ['1.2.3']},
             }},
         })
         (tmp/'claim_verification.json').write_text(json.dumps(fact), encoding='utf-8')
         (tmp/'source_access.json').write_text(json.dumps(stamp_artifact({
             'version': 1, 'registry_sha256': registry_digest(load_registry(registry)),
-            'checked_at': '2026-08-10T12:00:00Z', 'sources': {'S1': {'status': 'ok', 'http_code': 200}},
+            'checked_at': '2026-08-10T12:00:00Z', 'sources': {'S1': {
+                'status': 'ok', 'http_code': 200, 'checked_at': '2026-08-10T12:00:00Z', 'method': 'HEAD',
+            }},
         })), encoding='utf-8')
         (tmp/'coverage.json').write_text(json.dumps(stamp_artifact({
             'generated_at': '2026-08-10T12:00:00Z', 'claims_sha256': ledger_digest(load_ledger(claims)),
@@ -147,3 +151,48 @@ class EvidenceIntegrityRegressionTests(FinalizerTests):
             result = finalize(report, manifest, registry, claims, semantic_verification="passed")
             self.assertNotEqual(result["status"], "validated")
             self.assertTrue(any("source_access" in e for e in result["validator_errors"]))
+
+    def test_verdict_without_numeric_check_cannot_validate(self):
+        from finalize_report import finalize
+        with tempfile.TemporaryDirectory() as tmp:
+            report, manifest, registry, claims = self.make_artifacts(tmp)
+            path = Path(tmp) / "claim_verification.json"
+            data = json.loads(path.read_text())
+            del data["verdicts_detail"]["C1"]["numeric_check"]
+            data["artifact_sha256"] = __import__("evidence_integrity").artifact_digest(data)
+            path.write_text(json.dumps(data), encoding="utf-8")
+            result = finalize(report, manifest, registry, claims, semantic_verification="passed")
+            self.assertNotEqual(result["status"], "validated")
+            self.assertTrue(any("verdict invalid" in e for e in result["validator_errors"]))
+
+    def test_inconsistent_fact_check_counts_cannot_validate(self):
+        from finalize_report import finalize
+        with tempfile.TemporaryDirectory() as tmp:
+            report, manifest, registry, claims = self.make_artifacts(tmp)
+            path = Path(tmp) / "claim_verification.json"
+            data = json.loads(path.read_text())
+            data["supported"] = 0
+            data["artifact_sha256"] = __import__("evidence_integrity").artifact_digest(data)
+            path.write_text(json.dumps(data), encoding="utf-8")
+            result = finalize(report, manifest, registry, claims, semantic_verification="passed")
+            self.assertNotEqual(result["status"], "validated")
+            self.assertTrue(any("count" in e for e in result["validator_errors"]))
+
+    def test_finalization_is_idempotent_when_derived_frontmatter_changes(self):
+        from finalize_report import finalize
+        with tempfile.TemporaryDirectory() as tmp:
+            report, manifest, registry, claims = self.make_artifacts(tmp)
+            first = finalize(report, manifest, registry, claims, semantic_verification="passed")
+            second = finalize(report, manifest, registry, claims, semantic_verification="passed")
+            self.assertEqual(first["status"], "validated")
+            self.assertEqual(second["status"], "validated")
+            self.assertEqual(first["report_sha256"], second["report_sha256"])
+
+    def test_corrupt_claim_ledger_returns_diagnostic_failure(self):
+        from finalize_report import finalize
+        with tempfile.TemporaryDirectory() as tmp:
+            report, manifest, registry, claims = self.make_artifacts(tmp)
+            claims.write_text("{broken\n", encoding="utf-8")
+            result = finalize(report, manifest, registry, claims, semantic_verification="passed")
+            self.assertNotEqual(result["status"], "validated")
+            self.assertTrue(any("claim ledger" in e for e in result["validator_errors"]))

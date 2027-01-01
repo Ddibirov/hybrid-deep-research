@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from claim_ledger import ledger_digest, load_ledger, verify_ledger_integrity
-from io_utils import sha256_text, strict_json_loads
+from io_utils import canonical_json, sha256_text, strict_json_loads
 from report_model import parse_frontmatter
 from source_registry import load_registry, registry_digest, verify_registry_integrity
 
@@ -19,9 +19,17 @@ def read_object(path: Path) -> dict:
 
 
 def report_digest(text: str) -> str:
-    """Hash the entire UTF-8 body with LF line endings, including trailing spaces."""
-    _, body = parse_frontmatter(text.replace("\r\n", "\n").replace("\r", "\n"))
-    return sha256_text(body)
+    """Hash stable report content while ignoring finalizer-managed metadata."""
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    frontmatter, body = parse_frontmatter(normalized)
+    volatile = {
+        "status", "semantic_verification", "structural_validation", "coverage",
+        "confidence", "source_access", "sources_count", "registry_sha256", "claims_sha256",
+        "report_sha256", "fact_check_sha256", "coverage_sha256",
+        "escalations_sha256", "generated_at", "finalized_at", "validator_errors",
+    }
+    stable_frontmatter = {key: value for key, value in frontmatter.items() if key not in volatile}
+    return sha256_text(canonical_json({"frontmatter": stable_frontmatter, "body": body}))
 
 
 def input_digests(ledger: dict, registry: dict) -> dict:
@@ -106,6 +114,8 @@ def _identity(ledger: dict, registry: dict) -> tuple[str, str]:
 
 def validate_source_access(data: dict, registry: dict) -> list[str]:
     errors = []
+    if data.get("version") != 1 or not isinstance(data.get("checked_at"), str):
+        errors.append("source_access has an invalid envelope")
     ids = {s["id"] for s in registry.get("sources", [])}
     if data.get("registry_sha256") != registry.get("registry_sha256") or data.get("registry_sha256") != registry_digest(registry):
         errors.append("source_access registry_sha256 mismatch")
@@ -115,7 +125,9 @@ def validate_source_access(data: dict, registry: dict) -> list[str]:
     allowed = {"ok", "restricted", "dead", "rate_limited", "transient_error", "http_error", "network_error"}
     if isinstance(sources, dict):
         for sid, item in sources.items():
-            if not isinstance(item, dict) or item.get("status") not in allowed:
+            if (not isinstance(item, dict) or item.get("status") not in allowed
+                    or not isinstance(item.get("checked_at"), str)
+                    or not isinstance(item.get("method"), str)):
                 errors.append(f"source_access invalid status for {sid}")
     if not verify_artifact(data):
         errors.append("source_access artifact_sha256 mismatch or missing")
@@ -133,8 +145,13 @@ def validate_coverage(data: dict, ledger: dict, registry: dict) -> list[str]:
         errors.append("coverage claims_checked mismatch")
     if data.get("status") not in {"pass", "coverage_gap"}:
         errors.append("coverage invalid status")
-    if not isinstance(data.get("gaps"), list):
+    gaps = data.get("gaps")
+    if not isinstance(data.get("generated_at"), str):
+        errors.append("coverage generated_at is missing")
+    if not isinstance(gaps, list):
         errors.append("coverage gaps must be a list")
+    elif (data.get("status") == "pass") != (len(gaps) == 0):
+        errors.append("coverage status does not match gaps")
     if not verify_artifact(data):
         errors.append("coverage artifact_sha256 mismatch or missing")
     return errors
@@ -155,6 +172,16 @@ def validate_fact_check(data: dict, ledger: dict, registry: dict, report_sha256:
         errors.append("fact-check verdict IDs do not match ledger")
     if data.get("verdicts") != (len(details) if isinstance(details, dict) else -1):
         errors.append("fact-check verdict count mismatch")
+    if isinstance(details, dict):
+        counts = {name: sum(item.get("verdict") == name for item in details.values() if isinstance(item, dict))
+                  for name in ("supported", "refuted", "not_found")}
+        for name, count in counts.items():
+            if data.get(name) != count:
+                errors.append(f"fact-check {name} count mismatch")
+        if data.get("total_claims_with_evidence") != len(details):
+            errors.append("fact-check total claim count mismatch")
+        if data.get("missing_verdicts") != [] or data.get("problems") != []:
+            errors.append("fact-check contains missing verdicts or problems")
     if not verify_artifact(data):
         errors.append("fact-check artifact_sha256 mismatch or missing")
     return errors
@@ -179,6 +206,11 @@ def validate_escalations(data: dict, ledger: dict, registry: dict, fact_check: d
         errors.append("escalations contain unknown claim IDs")
     if data.get("status") not in {"clean", "review_recommended", "needs_review"}:
         errors.append("escalations invalid status")
+    elif isinstance(rows, list):
+        if data.get("status") == "clean" and rows:
+            errors.append("clean escalations artifact contains escalations")
+        if data.get("status") == "needs_review" and not rows:
+            errors.append("needs_review escalations artifact is empty")
     if not verify_artifact(data):
         errors.append("escalations artifact_sha256 mismatch or missing")
     return errors

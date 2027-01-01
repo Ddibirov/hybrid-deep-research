@@ -109,6 +109,16 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(result["status"], "review_recommended")
         self.assertIn("low_confidence", result["escalations"][0]["reasons"])
 
+    def test_corrupt_fact_check_is_rejected(self):
+        claims_path = write_claims(Path(self.tmp.name), [
+            {"id": "C1", "claim": "X is true", "importance": "high", "confidence": "high",
+             "evidence": [{"source_id": "S1"}]},
+        ])
+        fc = Path(self.tmp.name) / "broken.json"
+        fc.write_text("{broken", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            escalations.build(claims_path, self.reg, fc)
+
 
 class TestCLI(unittest.TestCase):
     def test_cli_writes_file(self):

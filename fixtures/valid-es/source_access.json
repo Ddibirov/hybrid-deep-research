@@ -5,8 +5,10 @@
   "sources": {
     "S1": {
       "status": "ok",
-      "http_code": 200
+      "http_code": 200,
+      "checked_at": "2026-08-10T12:00:00Z",
+      "method": "HEAD"
     }
   },
-  "artifact_sha256": "e2034a28e0a520d48b30972fe6f1d1bddb1dfa15bdc6ae5926b1207c71176fa4"
+  "artifact_sha256": "6a03cc07258a8240637944e742e2f841ba3c1587a758e70bb3a0e0549bbba6f0"
 }

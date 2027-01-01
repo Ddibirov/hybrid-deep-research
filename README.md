@@ -128,7 +128,7 @@ hybrid-deep-research/
 │   ├── run_benchmark.py          # Benchmark runner: briefs from evals + baseline tracking
 │   ├── research_state.py         # Global budgets + adaptive stop + per-subtopic saturation
 │   └── ...                       # io_utils, report_model, benchmark
-├── tests/                        # 165 unit/integration tests
+├── tests/                        # 173 unit/integration tests
 ├── fixtures/                     # Valid EN/ES end-to-end fixtures
 ├── evals/                        # Benchmark questions
 ├── references/

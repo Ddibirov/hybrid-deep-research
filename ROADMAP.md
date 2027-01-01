@@ -83,3 +83,4 @@
 - **Шаг 6 — корректировка integrity.** После приёмки добавлена обязательная проверка `task_sha256`, `report_alignment` и source ID каждого verdict в финализаторе. Fixtures пересозданы с task identities. Повторный полный прогон — 165 passed, 9 subtests passed.
 
 - **Финальная полировка.** Повреждённые verdict objects и report manifest теперь дают диагностический отказ без исключения. Полный прогон после этого изменения — 165 passed, 9 subtests passed.
+- **Финальный аудит ветки.** Исправлены identity frontmatter, idempotent finalization, строгая схема verdict/source_access и согласованность статусов и счётчиков артефактов. Добавлены регрессии. Финальный прогон — **173 passed, 9 subtests passed**.
