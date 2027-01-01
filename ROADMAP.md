@@ -81,3 +81,5 @@
 - **Шаг 6 выполнен.** Реальный subprocess CLI chain на локальном HTTP — 5 passed. Проверены registry/ledger freeze, verify_report, check_sources, bound prepare/collect, coverage, escalations, finalize и повторный verify. Полный прогон — 165 passed, 9 subtests passed. Обновлены README.md, SKILL.md и references/verify-report-citation-format.md. Новая несовместимость задокументирована: старые semantic verdicts без report/registry identities и numeric_check требуют повторного collect.
 
 - **Шаг 6 — корректировка integrity.** После приёмки добавлена обязательная проверка `task_sha256`, `report_alignment` и source ID каждого verdict в финализаторе. Fixtures пересозданы с task identities. Повторный полный прогон — 165 passed, 9 subtests passed.
+
+- **Финальная полировка.** Повреждённые verdict objects и report manifest теперь дают диагностический отказ без исключения. Полный прогон после этого изменения — 165 passed, 9 subtests passed.

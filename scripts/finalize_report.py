@@ -81,7 +81,7 @@ def _fact_check_complete(data: dict | None, claims: list[dict], errors: list[str
         return False
     details = data.get("verdicts_detail")
     expected = {claim.get("id") for claim in claims}
-    if not isinstance(details, dict) or set(details) != expected:
+    if not isinstance(details, dict) or set(details) != expected or not all(isinstance(item, dict) for item in details.values()):
         errors.append("fact-check must contain exactly one verdict for every claim")
         return False
     for cid, item in details.items():
@@ -194,7 +194,11 @@ def finalize(
     elif coverage_artifact and coverage_artifact.get("status") == "coverage_gap":
         status = "coverage_gap"
 
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+    try:
+        manifest = read_object(manifest_path) if manifest_path.exists() else {}
+    except (OSError, ValueError) as exc:
+        errors.append(f"report manifest is invalid: {exc}")
+        manifest = {}
     manifest.update({
         **preflight, "status": status, "structural_validation": structural,
         "validator_errors": errors, "finalized_at": utc_now(),
