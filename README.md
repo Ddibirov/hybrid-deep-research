@@ -175,31 +175,42 @@ LLMs make semantic decisions. The runtime scripts enforce invariants. Run `pytho
 
 ## Benchmarking
 
-Track whether the skill actually improves over time — not just "tests pass":
+Track the original research idea with two separate benchmark layers.
 
-First run the offline integrity smoke benchmark. It uses no model, search backend, or network and proves that a valid bound run passes while report/artifact tampering is rejected:
+### Offline evidence-integrity smoke benchmark
+
+This uses no model, search backend, or network. A valid bound run must pass; report and artifact tampering must be rejected:
 
 ```bash
 hdr benchmark-smoke --json
 ```
 
-For answer-quality experiments, use the fixed question set in `evals/questions.json`. Run the same question IDs with a baseline agent and with Hybrid Deep Research, then compare the stored metrics. The smoke benchmark and the answer-quality benchmark are intentionally separate: one measures runtime integrity, the other measures research outcomes.
+### Paired answer-quality comparison
 
-## Benchmarking
-
-Track whether the skill actually improves over time — not just "tests pass":
+After producing the same question IDs with a baseline agent and Codex, compare the saved artifacts:
 
 ```bash
-# create a run brief from an evals question
+hdr benchmark-compare \
+  --baseline eval-runs/baseline \
+  --candidate eval-runs/codex \
+  --out eval-runs/comparison.json \
+  --json
+```
+
+The comparator refuses unpaired question IDs and reports per-question and mean metric deltas. It deliberately does not call them an improvement or infer causality.
+
+### Research experiments
+
+Use the fixed question set in `evals/questions.json`. Run the same question IDs with a baseline agent and with Hybrid Deep Research, then score the stored runs:
+
+```bash
 python3 scripts/run_benchmark.py prepare --question software-01 --out .hybrid-research/bench-software-01
-# run the research pipeline on that brief (agent work), then score it:
 python3 scripts/run_benchmark.py score --runs .hybrid-research/bench-software-01 \
-    --baseline .hybrid-research/benchmark-results.json
-# view the baseline table
+  --baseline .hybrid-research/benchmark-results.json
 python3 scripts/run_benchmark.py baseline --baseline .hybrid-research/benchmark-results.json
 ```
 
-`score` combines `benchmark.py` quality metrics (validation, citation coverage, primary-source ratio, access health, budget utilization) with `eval_citations.py` triad scores (link works / relevant / fact check) and the **DRACO-style rubric** (`rubric_*` metrics): factual accuracy ≈50% weight + negative penalties for refuted/not_found claims, numeric mismatches, and unresolved critical claims. Appends to the baseline, and exits 1 if any metric degraded vs the previous run of the same id. See `evals/questions.json` for available benchmark questions.
+`score` combines validation, citation coverage, primary-source ratio, access health, budget utilization, triad scores, and the DRACO-style rubric. Factual precision and completeness require an external human/model judge or a task-specific gold set. Do not report a causal improvement until both systems have run the same question IDs and their artifacts are preserved.
 
 ## Output
 
