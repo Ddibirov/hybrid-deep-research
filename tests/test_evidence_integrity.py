@@ -59,3 +59,37 @@ class SnapshotTests(unittest.TestCase):
         self.claims.write_text(self.claims.read_text() + self.claims.read_text().splitlines()[0])
         with self.assertRaisesRegex(ValueError, "duplicate ledger metadata"):
             self.snapshot()
+
+class ArtifactValidationTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.run_dir = shutil.copytree(ROOT / "fixtures/valid-en", Path(tmp.name) / "run")
+        from claim_ledger import load_ledger
+        from source_registry import load_registry
+        self.ledger = load_ledger(self.run_dir / "claims.jsonl")
+        self.registry_data = load_registry(self.run_dir / "source_registry.json")
+
+    def test_artifacts_require_hashes_and_exact_ids(self):
+        from evidence_integrity import stamp_artifact, validate_source_access, validate_coverage
+        access = stamp_artifact({"registry_sha256": self.registry_data["registry_sha256"],
+            "sources": {"S1": {"status": "ok"}}})
+        self.assertEqual(validate_source_access(access, self.registry_data), [])
+        access["sources"]["S999"] = {"status": "restricted"}
+        self.assertIn("source IDs", " ".join(validate_source_access(access, self.registry_data)))
+        del access["sources"]["S999"]
+        self.assertEqual(validate_source_access(access, self.registry_data), [])
+        access["registry_sha256"] = "bad"
+        self.assertIn("registry_sha256", " ".join(validate_source_access(access, self.registry_data)))
+        coverage = stamp_artifact({"claims_sha256": "bad", "registry_sha256": self.registry_data["registry_sha256"],
+            "claims_checked": 2, "status": "pass", "gaps": []})
+        self.assertIn("claims_sha256", " ".join(validate_coverage(coverage, self.ledger, self.registry_data)))
+
+    def test_fact_check_and_escalations_are_bound(self):
+        from evidence_integrity import stamp_artifact, validate_fact_check, validate_escalations, artifact_digest
+        fc = stamp_artifact({"claims_sha256": "x", "registry_sha256": "y", "verdicts": 0,
+            "verdicts_detail": {}, "generated_at": "now"})
+        self.assertTrue(validate_fact_check(fc, self.ledger, self.registry_data))
+        esc = stamp_artifact({"claims_sha256": "x", "registry_sha256": "y",
+            "fact_check_sha256": artifact_digest(fc), "status": "clean", "escalations": []})
+        self.assertTrue(validate_escalations(esc, self.ledger, self.registry_data, fc))

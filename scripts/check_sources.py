@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from evidence_integrity import stamp_artifact
 from io_utils import atomic_write_json, utc_now
 from source_registry import load_registry, verify_registry_integrity
 
@@ -68,6 +69,7 @@ def check_registry(registry_path: Path, output_path: Path, *, concurrency: int =
         'checked_at': utc_now(),
         'sources': results,
     }
+    payload = stamp_artifact(payload)
     atomic_write_json(output_path, payload)
     return payload
 

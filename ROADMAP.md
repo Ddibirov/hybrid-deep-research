@@ -71,3 +71,5 @@
 - **Шаг 1 выполнен.** Воспроизведена база на pytest 9.2.0 — 136 passed, 9 subtests passed. Проверка снимка и строгого чтения JSON — 22 passed. Полный прогон — 142 passed, 9 subtests passed. Тело хешируется с LF без обрезки пробелов. Для защиты от неоднозначного JSON обновлены общие загрузчики.
 
 - **Шаг 2 выполнен.** Регрессии fact-check — 19 passed. Полный прогон — 151 passed, 9 subtests passed. `prepare/collect` с `--report` теперь фиксируют хеши отчёта, журнала и реестра, task digest, фрагменты отчёта, source ID из evidence и обязательный numeric_check. Legacy collect без `--report` сохранён для диагностики и не используется как основание validated.
+
+- **Шаг 3 выполнен.** Проверки артефактов и точных ID — 50 passed, 6 subtests passed. Полный прогон — 153 passed, 9 subtests passed. `source_access` сверяет registry hash и точное множество S-ID, принимает restricted как допустимый результат, требует artifact hash. Coverage и escalations получили claims/registry/fact-check identities и artifact hash. Fact-check summary также хешируется.

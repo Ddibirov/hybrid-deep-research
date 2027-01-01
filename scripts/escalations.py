@@ -31,6 +31,9 @@ import json
 import sys
 from pathlib import Path
 
+from evidence_integrity import stamp_artifact
+from claim_ledger import load_ledger, ledger_digest
+from source_registry import registry_digest
 from io_utils import atomic_write_json, utc_now
 from source_registry import load_registry
 
@@ -109,12 +112,19 @@ def build(
 
     has_refuted = any("refuted" in e["reasons"] or "numeric_mismatch" in e["reasons"] for e in escalations)
     status = "needs_review" if has_refuted else ("review_recommended" if escalations else "clean")
-    return {
+    fact_sha = None
+    if fact_check_path is not None and fact_check_path.exists():
+        from evidence_integrity import artifact_digest
+        fact_sha = artifact_digest(_load_json(fact_check_path) or {})
+    return stamp_artifact({
         "generated_at": utc_now(),
+        "claims_sha256": ledger_digest(load_ledger(claims_path)),
+        "registry_sha256": registry_digest(registry),
+        "fact_check_sha256": fact_sha,
         "status": status,
         "escalations": escalations,
         "rule": "refuted or numeric-mismatch claim in final report ⇒ status: needs_review; validated forbidden (enforced by finalize_report.py)",
-    }
+    })
 
 
 def main(argv: list[str] | None = None) -> int:

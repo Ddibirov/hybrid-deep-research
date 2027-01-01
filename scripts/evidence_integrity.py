@@ -78,3 +78,107 @@ def frozen_inputs(claims_path: Path, registry_path: Path, report_path: Path) -> 
     digests = input_digests(ledger, registry)
     digests["report_sha256"] = report_digest(report)
     return Snapshot(ledger["claims"], registry, report, digests)
+
+IDENTITY_FIELDS = {"claims_sha256", "registry_sha256", "report_sha256", "fact_check_sha256", "artifact_sha256"}
+
+
+def artifact_digest(data: dict) -> str:
+    return __import__("hashlib").sha256(
+        __import__("json").dumps({k: v for k, v in data.items() if k not in {"artifact_sha256"}},
+                                ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
+def stamp_artifact(data: dict) -> dict:
+    result = dict(data)
+    result["artifact_sha256"] = artifact_digest(result)
+    return result
+
+
+def verify_artifact(data: dict) -> bool:
+    expected = data.get("artifact_sha256")
+    return isinstance(expected, str) and expected == artifact_digest(data)
+
+
+def _identity(ledger: dict, registry: dict) -> tuple[str, str]:
+    return ledger_digest(ledger), registry_digest(registry)
+
+
+def validate_source_access(data: dict, registry: dict) -> list[str]:
+    errors = []
+    ids = {s["id"] for s in registry.get("sources", [])}
+    if data.get("registry_sha256") != registry.get("registry_sha256") or data.get("registry_sha256") != registry_digest(registry):
+        errors.append("source_access registry_sha256 mismatch")
+    sources = data.get("sources")
+    if not isinstance(sources, dict) or set(sources) != ids:
+        errors.append("source_access source IDs do not match registry")
+    allowed = {"ok", "restricted", "dead", "rate_limited", "transient_error", "http_error", "network_error"}
+    if isinstance(sources, dict):
+        for sid, item in sources.items():
+            if not isinstance(item, dict) or item.get("status") not in allowed:
+                errors.append(f"source_access invalid status for {sid}")
+    if not verify_artifact(data):
+        errors.append("source_access artifact_sha256 mismatch or missing")
+    return errors
+
+
+def validate_coverage(data: dict, ledger: dict, registry: dict) -> list[str]:
+    errors = []
+    claims_sha, registry_sha = _identity(ledger, registry)
+    if data.get("claims_sha256") != claims_sha:
+        errors.append("coverage claims_sha256 mismatch")
+    if data.get("registry_sha256") != registry_sha:
+        errors.append("coverage registry_sha256 mismatch")
+    if data.get("claims_checked") != len(ledger.get("claims", [])):
+        errors.append("coverage claims_checked mismatch")
+    if data.get("status") not in {"pass", "coverage_gap"}:
+        errors.append("coverage invalid status")
+    if not isinstance(data.get("gaps"), list):
+        errors.append("coverage gaps must be a list")
+    if not verify_artifact(data):
+        errors.append("coverage artifact_sha256 mismatch or missing")
+    return errors
+
+
+def validate_fact_check(data: dict, ledger: dict, registry: dict, report_sha256: str | None = None) -> list[str]:
+    errors = []
+    claims_sha, registry_sha = _identity(ledger, registry)
+    if data.get("claims_sha256") != claims_sha:
+        errors.append("fact-check claims_sha256 mismatch")
+    if data.get("registry_sha256") != registry_sha:
+        errors.append("fact-check registry_sha256 mismatch")
+    if report_sha256 is not None and data.get("report_sha256") != report_sha256:
+        errors.append("fact-check report_sha256 mismatch")
+    details = data.get("verdicts_detail")
+    claim_ids = {c.get("id") for c in ledger.get("claims", [])}
+    if not isinstance(details, dict) or not set(details).issubset(claim_ids):
+        errors.append("fact-check verdict IDs do not match ledger")
+    if data.get("verdicts") != (len(details) if isinstance(details, dict) else -1):
+        errors.append("fact-check verdict count mismatch")
+    if not verify_artifact(data):
+        errors.append("fact-check artifact_sha256 mismatch or missing")
+    return errors
+
+
+def validate_escalations(data: dict, ledger: dict, registry: dict, fact_check: dict | None = None) -> list[str]:
+    errors = []
+    claims_sha, registry_sha = _identity(ledger, registry)
+    if data.get("claims_sha256") != claims_sha:
+        errors.append("escalations claims_sha256 mismatch")
+    if data.get("registry_sha256") != registry_sha:
+        errors.append("escalations registry_sha256 mismatch")
+    if fact_check is not None and data.get("fact_check_sha256") != artifact_digest(fact_check):
+        errors.append("escalations fact_check_sha256 mismatch")
+    rows = data.get("escalations")
+    ids = {c.get("id") for c in ledger.get("claims", [])}
+    if not isinstance(rows, list):
+        errors.append("escalations must be a list")
+    elif len({r.get("claim_id") for r in rows if isinstance(r, dict)}) != len(rows):
+        errors.append("escalations contain duplicate claim IDs")
+    elif any(not isinstance(r, dict) or r.get("claim_id") not in ids for r in rows):
+        errors.append("escalations contain unknown claim IDs")
+    if data.get("status") not in {"clean", "review_recommended", "needs_review"}:
+        errors.append("escalations invalid status")
+    if not verify_artifact(data):
+        errors.append("escalations artifact_sha256 mismatch or missing")
+    return errors

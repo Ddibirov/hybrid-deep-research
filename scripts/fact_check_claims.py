@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 from claim_ledger import load_ledger
-from evidence_integrity import Snapshot, frozen_inputs, read_object
+from evidence_integrity import Snapshot, frozen_inputs, read_object, stamp_artifact
 from io_utils import atomic_write_json, digest_object, strict_json_loads, utc_now
 from report_model import parse_frontmatter, scan_narrative_blocks, split_sources
 from source_registry import load_registry
@@ -235,8 +235,8 @@ def collect(claims_path: Path, verdicts_dir: Path, out: Path,
         except (OSError, ValueError) as exc:
             problems.append(f"{path.name}: {exc}")
 
-    summary = {**(snapshot.digests if snapshot else {}), **summarize(tasks, results),
-               "problems": problems, "generated_at": utc_now()}
+    summary = stamp_artifact({**(snapshot.digests if snapshot else {}), **summarize(tasks, results),
+               "problems": problems, "generated_at": utc_now()})
     atomic_write_json(out, summary)
     print(f"Fact-check: {summary['supported']}/{len(tasks)} supported, "
           f"{summary['refuted']} refuted, {summary['not_found']} not_found")

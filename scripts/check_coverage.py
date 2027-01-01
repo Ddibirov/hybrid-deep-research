@@ -37,6 +37,9 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from evidence_integrity import stamp_artifact
+from claim_ledger import load_ledger, ledger_digest
+from source_registry import registry_digest
 from io_utils import atomic_write_json, utc_now
 from source_registry import load_registry
 
@@ -170,6 +173,8 @@ def check(claims_path: Path, registry_path: Path, brief_path: Path | None) -> di
     return {
         "generated_at": utc_now(),
         "status": status,
+        "claims_sha256": ledger_digest(load_ledger(claims_path)),
+        "registry_sha256": registry_digest(registry),
         "claims_checked": len(claims),
         "gaps": gaps,
     }
@@ -191,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     result = check(args.claims, args.registry, args.brief)
-    atomic_write_json(args.out, result)
+    atomic_write_json(args.out, stamp_artifact(result))
     print(f"Coverage: {result['status']} ({len(result['gaps'])} gap(s), {result['claims_checked']} claims checked)")
     for gap in result["gaps"]:
         print(f"  [{gap.get('rule')}] {gap.get('message')}", file=sys.stderr)
