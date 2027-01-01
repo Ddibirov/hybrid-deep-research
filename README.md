@@ -33,6 +33,20 @@ hdr finalize report.md --manifest report_manifest.json --registry source_registr
 
 The final command can only mark a report `validated` when the bound artifacts agree with the exact report body.
 
+## See a finished research artifact
+
+The offline demo proves the gates. This historical example shows the user-facing result those gates protect:
+
+```text
+User: Research the current state of open-source AI agent frameworks.
+      Compare the main options, include community signals, contradictions,
+      and a source list.
+
+Output: examples/real-report.md
+```
+
+Open [`examples/real-report.md`](examples/real-report.md) to see the complete shape: frontmatter, executive summary, key findings, community pulse, contradictions, uncertainties, and sources. It is a **July 2026 historical example**, not a claim about the current state of those projects. See [`examples/README.md`](examples/README.md) for the distinction between the reproducible fixture and the full report example.
+
 ## What It Does
 
 Given a research question, the pipeline silently produces a cited research report. The user gives a request — gets a result. No intermediate output.
