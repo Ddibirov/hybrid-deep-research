@@ -22,6 +22,7 @@ COMMANDS = {
     "demo": ("demo.py", "Run the one-minute offline evidence demo."),
     "brief": ("brief.py", "Render a deterministic short reconnaissance brief."),
     "recon": ("recon.py", "Normalize provider findings into a short brief."),
+    "reddit-search": ("reddit_search.py", "Collect public Reddit findings through rdt-cli."),
     "benchmark-compare": ("compare_benchmarks.py", "Compare paired baseline and candidate runs."),
     "x-search": ("x_search.py", "Search or normalize optional X/Twitter results."),
 }

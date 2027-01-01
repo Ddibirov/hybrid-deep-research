@@ -1,0 +1,44 @@
+{
+  "ok": true,
+  "schema_version": "1",
+  "data": {
+    "kind": "Listing",
+    "data": {
+      "after": null,
+      "children": [
+        {
+          "kind": "t3",
+          "data": {
+            "id": "abc123",
+            "name": "t3_abc123",
+            "title": "A reproducible workflow discussion",
+            "subreddit": "research",
+            "author": "example_user",
+            "score": 42,
+            "num_comments": 7,
+            "created_utc": 1798761600,
+            "permalink": "/r/research/comments/abc123/a_reproducible_workflow_discussion/",
+            "url": "https://www.reddit.com/r/research/comments/abc123/a_reproducible_workflow_discussion/",
+            "selftext": "The post body is preserved as a signal for the external orchestrator."
+          }
+        },
+        {
+          "kind": "t3",
+          "data": {
+            "id": "def456",
+            "name": "t3_def456",
+            "title": "A second community signal",
+            "subreddit": "machinelearning",
+            "author": "another_user",
+            "score": 18,
+            "num_comments": 3,
+            "created_utc": 1798765200,
+            "permalink": "/r/machinelearning/comments/def456/a_second_community_signal/",
+            "url": "https://www.reddit.com/r/machinelearning/comments/def456/a_second_community_signal/",
+            "selftext": "A short post used only to exercise the deterministic fixture path."
+          }
+        }
+      ]
+    }
+  }
+}

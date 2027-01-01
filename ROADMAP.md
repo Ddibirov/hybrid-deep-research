@@ -88,3 +88,11 @@
 - **Этап 2A выполнен локально.** Ядро отделено от обязательной привязки к Hermes: добавлены `pyproject.toml`, пакетная точка входа `hdr`, `AGENTS.md`, Codex-first Quick Start, GitHub Actions для Python 3.10–3.13 и регрессионные тесты CLI. Hermes описан как необязательный адаптер. Проверки: `177 passed`; editable install успешно создал `hdr`; wheel содержит CLI и runtime scripts; `git diff --check` чистый. Push не выполнялся.
 
 - **Этап 2B.1 выполнен локально.** Добавлен офлайн benchmark `evidence-integrity-smoke` с четырьмя фиксированными сценариями: валидный run, подмена отчёта, отсутствие coverage и чужой source ID. Benchmark запускается через `hdr benchmark-smoke --json`, не требует модели, сети или поискового backend. Он проверяет именно исходную идею доверенного research-отчёта: целостный результат проходит, подменённый результат блокируется. Answer-quality сравнение baseline против Codex остаётся отдельным экспериментом и не выдается за уже доказанное улучшение.
+
+## Этап 2C · P1 · Reddit reconnaissance adapter · выполнено
+
+- **Аудит и зависимость.** В среде обнаружен `rdt` версии 0.4.1 с контрактом `rdt search QUERY --json --full-text --limit N` и стабильным JSON-envelope. Поэтому добавлен адаптер Reddit, а отдельный GitHub-клиент не дублирует уже доступный provider path.
+- **Файлы.** `scripts/reddit_search.py`, `scripts/cli.py`, `tests/test_reddit_search.py`, `examples/reddit-search-response.json`, `examples/README.md`, `README.md`, `CHANGELOG.md`, `pyproject.toml`.
+- **Зависимости и граница.** Адаптер использует только stdlib и внешний `rdt` по явной команде `hdr reddit-search`. `hdr recon` по-прежнему не вызывает сеть и только проверяет provider envelope. `--fixture` даёт детерминированный offline path.
+- **Критерии готовности.** Нормализация rdt listing, source deduplication, совместимость с `normalize_recon`, graceful fallback для empty/rate-limit/malformed/missing provider, CLI fixture path и документация Brief versus Deep Research.
+- **Проверки.** `../env/bin/python -m pytest -q tests/test_reddit_search.py tests/test_recon.py tests/test_cli.py`; затем полный `../env/bin/python -m pytest -q`, `hdr reddit-search ... --fixture ... --json`, `git diff --check`.

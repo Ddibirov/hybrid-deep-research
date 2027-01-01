@@ -51,6 +51,21 @@ hdr recon recon-input.json --output brief.md
 
 The envelope contains `question`, `generated_at`, and a `providers` object keyed by `web`, `reddit`, `x`, `github`, and `hacker_news`. Each provider returns `status: ok` with normalized findings or `status: unavailable` with a reason. Missing or unavailable providers become explicit `[LACK_OF_DATA]` signals. The runtime normalizes and validates the findings, but it does not search, call APIs, or invent claims. See [`examples/recon-input.json`](examples/recon-input.json) and [`examples/recon-output.md`](examples/recon-output.md).
 
+### Optional Reddit adapter via rdt-cli
+
+When `rdt-cli` is installed, the explicit `reddit-search` command can collect public Reddit search results and emit a provider envelope that can be placed under `providers.reddit` for `hdr recon`:
+
+```bash
+hdr reddit-search "evidence integrity" --limit 5 --json
+```
+
+The adapter invokes `rdt search --json --full-text` only for this command. It preserves titles, post text, permalinks, and provider metadata from the returned payload, removes duplicate source URLs, and returns `status: unavailable` with a reason when `rdt` is missing, rate-limited, malformed, or empty. It is a collection boundary for a fast brief, not Deep Research and not a semantic fact-check. Use the saved fixture for a deterministic offline check:
+
+```bash
+hdr reddit-search "evidence integrity" --limit 2 \
+  --fixture examples/reddit-search-response.json --json
+```
+
 ## See a finished research artifact
 
 The offline demo proves the gates. This historical example shows the user-facing result those gates protect:
@@ -217,6 +232,7 @@ hybrid-deep-research/
 │   ├── cli.py                    # Provider-neutral `hdr` command router
 │   ├── benchmark_smoke.py        # Offline integrity benchmark
 │   ├── x_search.py               # Optional X/Twitter provider adapter
+│   ├── reddit_search.py           # Optional Reddit adapter via rdt-cli
 │   ├── source_registry.py        # Frozen source registry — URL fabrication impossible
 │   ├── claim_ledger.py           # Claim ledger with evidence links
 │   ├── check_sources.py          # HTTP accessibility classification

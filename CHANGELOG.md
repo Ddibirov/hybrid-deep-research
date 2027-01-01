@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.5.0
+
+- Added `hdr reddit-search`, an optional provider adapter around the installed `rdt-cli` public Reddit search command.
+- Normalized rdt JSON into the existing `hdr recon` findings envelope with source deduplication and graceful unavailable results for missing tools, rate limits, malformed output, and empty searches.
+- Added a saved rdt response fixture and offline CLI/regression tests. The adapter is explicitly a collection boundary for Brief mode, not Deep Research or semantic verification.
+
 ## 5.4.0
 
 - Added `hdr recon`, a provider-neutral boundary for normalized web, Reddit, X, GitHub, and Hacker News findings.

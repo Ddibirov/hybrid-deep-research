@@ -23,6 +23,7 @@ class CliTests(unittest.TestCase):
         self.assertIn("demo", output.getvalue())
         self.assertIn("brief", output.getvalue())
         self.assertIn("recon", output.getvalue())
+        self.assertIn("reddit-search", output.getvalue())
 
     def test_dispatches_verify_to_existing_script(self):
         with patch.object(cli.runpy, "run_path") as run_path:
