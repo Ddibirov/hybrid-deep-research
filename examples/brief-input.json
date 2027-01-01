@@ -1,0 +1,25 @@
+{
+  "question": "What changed in the project?",
+  "summary": "The project has a recent release and an open compatibility question.",
+  "generated_at": "2027-01-01T12:00:00Z",
+  "signals": [
+    {
+      "platform": "web",
+      "title": "Release notes",
+      "url": "https://example.com/releases/1",
+      "text": "The release notes describe the current changes.",
+      "signal_type": "fact",
+      "confidence": 0.9
+    },
+    {
+      "platform": "github",
+      "title": "Issue discussion",
+      "url": "https://github.com/example/project/issues/1",
+      "text": "The issue remains open.",
+      "signal_type": "community",
+      "confidence": 0.6
+    }
+  ],
+  "known": ["A release note exists."],
+  "unknown": ["Whether the compatibility issue is resolved."]
+}

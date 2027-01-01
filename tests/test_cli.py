@@ -21,6 +21,7 @@ class CliTests(unittest.TestCase):
         self.assertIn("prepare-fact-check", output.getvalue())
         self.assertIn("finalize", output.getvalue())
         self.assertIn("demo", output.getvalue())
+        self.assertIn("brief", output.getvalue())
 
     def test_dispatches_verify_to_existing_script(self):
         with patch.object(cli.runpy, "run_path") as run_path:
@@ -52,6 +53,12 @@ class CliTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         script = run_path.call_args.args[0]
         self.assertEqual(Path(script).name, "demo.py")
+
+    def test_dispatches_brief_to_brief_script(self):
+        with patch.object(cli.runpy, "run_path") as run_path:
+            rc = cli.main(["brief", "findings.json"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(Path(run_path.call_args.args[0]).name, "brief.py")
 
 
 if __name__ == "__main__":

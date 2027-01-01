@@ -33,6 +33,16 @@ hdr finalize report.md --manifest report_manifest.json --registry source_registr
 
 The final command can only mark a report `validated` when the bound artifacts agree with the exact report body.
 
+## Brief versus Deep Research
+
+`hdr brief` is a fast reconnaissance mode. It accepts structured findings from an orchestrator and renders a deterministic Markdown brief with signals, confidence, known points, unknowns, and an explicit limit. It is useful when speed and orientation matter more than exhaustive source coverage.
+
+```bash
+hdr brief findings.json --output brief.md
+```
+
+The brief is not a validated Deep Research report. When the open questions or source limits matter, escalate with `hdr research "<question>"` through the full orchestration and evidence-gate workflow in `SKILL.md`. See [`examples/brief-input.json`](examples/brief-input.json) and [`examples/brief-output.md`](examples/brief-output.md).
+
 ## See a finished research artifact
 
 The offline demo proves the gates. This historical example shows the user-facing result those gates protect:
