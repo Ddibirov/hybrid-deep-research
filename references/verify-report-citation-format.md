@@ -5,7 +5,7 @@ Learned the expensive way during the dogfood run 2026-08-10/11 (improvements res
 
 ## Sources section
 
-- Header MUST be literally `## Sources` (English). A Russian header (`## Источники`) is not parsed.
+- Header may be `## Sources`, `## References`, `## Fuentes`, `## Referencias` or `## Источники`. Matching is case-insensitive.
 - Entries: `[S#] Title — URL`, order MUST match the frozen `source_registry.json` (S numbers assigned by `source_registry.py add`). If registry and report disagree on S#↔URL, validation fails.
 - `[S#]` markers used in the body come from this registry. Unknown S# → rejected.
 

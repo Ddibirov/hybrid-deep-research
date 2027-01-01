@@ -157,13 +157,14 @@ LLMs make semantic decisions; the runtime scripts enforce invariants. Available 
 - `claim_ledger.py` — immutable claim ledger: each report-worthy statement is recorded with its evidence source IDs, verification status, and confidence.
 - `check_sources.py` — deterministic HTTP accessibility check: 2xx/3xx `ok`, 401/403 `restricted` (not dead!), 404/410 `dead`, 429 `rate_limited`, 5xx `transient_error`, network `network_error`.
 - `verify_report.py` — structural validation: every factual block must cite `[S#]` from the registry; rejects unknown source IDs and uncited factual blocks.
-- `finalize_report.py` — writes `status: validated` only after semantic + structural checks pass. A draft cannot self-certify.
+- `evidence_integrity.py` — stable identities for the frozen claim ledger, source registry and report body, plus strict bound-artifact checks.
+- `finalize_report.py` — writes `status: validated` only after complete bound artifacts, semantic and structural checks pass. A draft or `--semantic-verification passed` flag cannot self-certify.
 - `annotate_report.py` — auto-inserts claim markers (`<!-- claims: C# -->`) on blocks whose cited `[S#]`s match a claim's evidence. Dry-run by default; `--apply` writes. Safety: parse functions operate on the report body WITHOUT frontmatter — never apply their offsets to the full file (indices shift by frontmatter length); strip frontmatter, edit body, rebuild file.
-- `fact_check_claims.py` — Phase 7.5: generates per-claim judge tasks + collects verdicts (supported/refuted/not_found) + verbatim numeric check (`numeric_check` in verdict, `numeric_precision` aggregate).
+- `fact_check_claims.py` — Phase 7.5: binds per-claim judge tasks and verdicts to report, ledger and registry versions. Collect rejects an evidence source outside the claim, missing numeric checks, stale tasks and inconsistent numbers.
 - `eval_citations.py` — citation-quality triad scoring: link works / relevant / fact check (+ numeric precision).
 - `dedup_claims.py` — deterministic claim dedup BEFORE Gap Check: identical normalized text, same numbers + overlapping source sets, heavy source-set overlap on high-importance claims. Mechanical ~80%; paraphrases left to LLM Gap Check.
-- `check_coverage.py` — coverage assertions: key claims need ≥2 evidence sources from DIFFERENT domains (mirror detection); high-importance claim without a primary source must not claim high confidence; success-criteria checklist from brief. `status: coverage_gap` blocks `validated`.
-- `escalations.py` — structured human escalation: machine-readable `escalations.json` (claim_id, verdict, conflicting sources, recommended action). Rule: a claim that is `refuted` OR has `numeric_mismatch` surviving to the final report ⇒ `status: needs_review`, `validated` forbidden (enforced by finalize_report).
+- `check_coverage.py` — coverage assertions with claims and registry identities. Key claims need ≥2 evidence sources from DIFFERENT domains (mirror detection); high-importance claim without a primary source must not claim high confidence; success-criteria checklist from brief. `status: coverage_gap` blocks `validated`.
+- `escalations.py` — structured human escalation bound to the ledger, registry and fact-check summary. Rule: a claim that is `refuted` OR has `numeric_mismatch` surviving to the final report ⇒ `status: needs_review`, `validated` forbidden (enforced by finalize_report).
 - `run_benchmark.py` — benchmark runner: `prepare` brief from `evals/questions.json`, `score` run vs baseline (+ DRACO `rubric_*` metrics + numeric precision), `baseline` table. See README "Benchmarking" for commands. Benchmark runs are deterministic-only by default (the LLM fact-check judges from Phase 7.5 are not executed) — expect `rubric_factual_accuracy: 0.0` and finalize `status: unverified_gaps` in the score; that asserts the deterministic chain, not a failure. Confirmed on the 2026-08-12 LangGraph-vs-CrewAI run: structural passed, citation_coverage 1.0, source_access 0.88, rubric_total 0.43, status unverified_gaps.
 - `research_state.py` — global budgets, adaptive stopping, and per-subtopic saturation (`subtopic_saturated`, `mark_saturated`). Usage: `init <path> --mode <surface|moderate|exhaustive>` to seed budgets, `consume <path> <role> --amount N` to track per-role spend (e.g. `consume investigator --amount 3` after an investigator batch), `mark_saturated <path> <subtopic>`.
 
@@ -636,11 +637,12 @@ Verifier checks the report against findings:
      --registry "$RUN/source_registry.json" \
      --claims "$RUN/claims.jsonl" \
      --access "$RUN/source_access.json" \
-         --semantic-verification passed \
-         --escalations "$RUN/escalations.json" \
-         --coverage "$RUN/coverage.json"
+     --coverage "$RUN/coverage.json" \
+     --escalations "$RUN/escalations.json" \
+     --fact-check "$RUN/claim_verification.json" \
+     --semantic-verification passed
         ```
-        `--escalations` enforces the v4.8.0 rule: a `needs_review` escalations file (refuted claim survived) forces `status: needs_review` — `validated` is impossible. `--coverage` (v4.8.0, required after Phase 7.7) enforces the same for `coverage_gap` — without the flag finalize never sees the coverage status and would wrongly report `validated`/`unverified_gaps`. Both flags were mandatory in the 2026-08-12 benchmark run.
+        All four artifact paths are mandatory for `validated`. Each artifact must have a valid SHA-256 binding to the frozen registry and ledger. Fact-check must cover every claim, and its report hash must match the report body. A missing, malformed, stale or partial artifact yields `unverified_gaps`. A `needs_review` escalation or `coverage_gap` retains its dedicated status.
 
 **Explicit failure signals (do not silence them):**
 - `source_registry.py add` on a missing `--finding-file` prints a WARNING and stores empty (no silent crash). If `RuntimeError: source registry is frozen` appears — you froze before registering; re-init the registry.
@@ -670,16 +672,17 @@ Recency: {PASS / FAIL}
 
 ### Phase 7.5: Semantic Fact-Check (arXiv "Cited but Not Verified")
 
-`verify_report.py` proves citations EXIST and are attached to claims. It cannot prove the cited source SUPPORTS the claim — frontier models keep links alive in 94%+ of cases while factual accuracy sits at 39-77%. This layer closes that gap. **Mandatory when the run has >30 registered sources** (information overload degrades factual accuracy — arXiv ablation shows ~42% drop from 2→150 tool calls); optional otherwise.
+`verify_report.py` proves citations EXIST and are attached to claims. It does not prove that the cited source supports the claim. The bound fact-check artifact supplies that separate model assessment. It is required for every claim before `validated`, regardless of source count. A selective judge may still be used during exploration, but the final status remains `unverified_gaps` until every ledger claim has a current verdict.
 
-1. **Generate per-claim fact-check tasks for HIGH-VALUE claims only** (importance `critical` or `high` — not every claim):
+1. **Generate per-claim fact-check tasks for the claims represented in the final report:**
    ```bash
    python3 scripts/fact_check_claims.py prepare \
      --claims "$RUN/claims.jsonl" \
      --registry "$RUN/source_registry.json" \
+     --report "$RUN/report.md" \
      --out "$RUN/fact_check/"
    ```
-   Creates `fact_check/tasks/C{id}.json` per claim (claim text + evidence URLs) and `fact_check/manifest.json`. Medium/low claims are covered by structural verification — no judge needed.
+   Creates `fact_check/tasks/C{id}.json` with report excerpts, input identities and a task hash. A final validated run needs one current verdict for every claim in the frozen ledger.
 
 2. **Judge each claim (LLM-as-a-judge):** For each task, fetch the evidence URL content (web_extract or curl), then write a verdict file `fact_check/verdicts/C{id}.json`:
    ```json
@@ -697,10 +700,12 @@ Recency: {PASS / FAIL}
    ```bash
    python3 scripts/fact_check_claims.py collect \
      --claims "$RUN/claims.jsonl" \
+     --registry "$RUN/source_registry.json" \
+     --report "$RUN/report.md" \
      --verdicts "$RUN/fact_check/verdicts/" \
      --out "$RUN/claim_verification.json"
    ```
-   Exit 0 only when every claim is `supported`. On `refuted`/`not_found`/missing verdicts → the claim moves to Contradictions & Uncertainties (refuted: both sides cited; not_found: claim downgraded to `medium`/`low` or marked Unverified). Do NOT silently keep a refuted claim in the Key Findings as established fact.
+   Exit 0 only when every bound task is `supported`, numerically consistent and report-aligned. On `refuted`/`not_found`/missing or stale verdicts the run cannot be validated. Do NOT silently keep a refuted claim in Key Findings as established fact.
 
 **Fact-check fatigue guard:** If >5 claims need judging, judge only the top 5 by importance (critical > high) and leave the rest to structural verification. Judge output is a verdict file, not a new finding — no registry mutation.
 

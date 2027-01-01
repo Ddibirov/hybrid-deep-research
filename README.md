@@ -117,9 +117,10 @@ hybrid-deep-research/
 │   ├── claim_ledger.py           # Claim ledger with evidence links
 │   ├── check_sources.py          # HTTP accessibility classification
 │   ├── verify_report.py          # Structural validation of the report
-│   ├── finalize_report.py        # Writes status: validated only after checks pass
+│   ├── evidence_integrity.py     # Versioned identities and bound artifact checks
+│   ├── finalize_report.py        # Writes status: validated only after complete evidence checks
 │   ├── annotate_report.py        # Auto-inserts claim markers (<!-- claims: C# -->)
-│   ├── fact_check_claims.py      # Semantic fact-check tasks + verdicts + verbatim numeric check
+│   ├── fact_check_claims.py      # Bound semantic verdicts + strict numeric checks
 │   ├── eval_citations.py         # Citation-quality scoring: link works / relevant / fact check
 │   ├── dedup_claims.py           # Deterministic claim dedup (same numbers, source overlap)
 │   ├── check_coverage.py         # Coverage assertions: domain independence + primary preference
@@ -127,7 +128,7 @@ hybrid-deep-research/
 │   ├── run_benchmark.py          # Benchmark runner: briefs from evals + baseline tracking
 │   ├── research_state.py         # Global budgets + adaptive stop + per-subtopic saturation
 │   └── ...                       # io_utils, report_model, benchmark
-├── tests/                        # 135 unit/integration tests
+├── tests/                        # 165 unit/integration tests
 ├── fixtures/                     # Valid EN/ES end-to-end fixtures
 ├── evals/                        # Benchmark questions
 ├── references/
@@ -138,7 +139,7 @@ hybrid-deep-research/
     └── sample-report.md        # Example output
 ```
 
-LLMs make semantic decisions; `scripts/` enforce invariants. Run `python3 -m pytest tests/` to verify. The runtime layer (registry, ledger, verify, finalize) is REQUIRED — there is no prompt-level fallback; a run without the deterministic layer is incomplete and never marked `validated`.
+LLMs make semantic decisions. The runtime scripts enforce invariants. Run `python3 -m pytest tests/` to verify. The runtime layer is required. A run without frozen registry and ledger, structural verification, complete source access, coverage, escalation and fact-check artifacts is incomplete and never marked `validated`. `--semantic-verification passed` records a model result, but cannot replace the bound fact-check artifact. Artifacts carry SHA-256 identities for the exact report body, claim ledger and source registry they checked.
 
 ## Benchmarking
 
