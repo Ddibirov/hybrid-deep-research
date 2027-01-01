@@ -96,3 +96,10 @@
 - **Зависимости и граница.** Адаптер использует только stdlib и внешний `rdt` по явной команде `hdr reddit-search`. `hdr recon` по-прежнему не вызывает сеть и только проверяет provider envelope. `--fixture` даёт детерминированный offline path.
 - **Критерии готовности.** Нормализация rdt listing, source deduplication, совместимость с `normalize_recon`, graceful fallback для empty/rate-limit/malformed/missing provider, CLI fixture path и документация Brief versus Deep Research.
 - **Проверки.** `../env/bin/python -m pytest -q tests/test_reddit_search.py tests/test_recon.py tests/test_cli.py`; затем полный `../env/bin/python -m pytest -q`, `hdr reddit-search ... --fixture ... --json`, `git diff --check`.
+
+## CI correction after 5.5.0 · P0 · выполнено
+
+- **Причина.** GitHub Actions installs only `.[test]`, so `rdt-cli` is absent from all Python 3.10–3.13 jobs. Tests using an injected runner still went through real executable discovery and returned `rdt executable not found` before the fake transport ran.
+- **Исправление.** `scripts/reddit_search.search` now keeps executable discovery for the production path and lets an explicitly injected runner emulate an absent executable. A regression test patches `shutil.which` to reproduce the CI environment.
+- **Проверки.** `PATH=/usr/bin:/bin ../env/bin/python -m pytest tests/ --tb=no -rA` — **208 passed, 13 subtests passed**. Targeted Reddit/recon/CLI tests — **20 passed**. `git diff --check` — clean.
+- **Ограничение.** Hermes A2A execution remained unavailable because its SOCKS5 forwarder could not connect, so the repair and verification were run locally.

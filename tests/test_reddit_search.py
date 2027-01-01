@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.recon import normalize_recon
 from scripts.reddit_search import normalize_results, search
@@ -81,7 +82,10 @@ class RedditSearchTests(unittest.TestCase):
             seen["command"] = command
             return subprocess.CompletedProcess(command, 0, json.dumps(fixture_payload()), "")
 
-        result = search("workflow", limit=2, executable="rdt", runner=fake_runner)
+        # CI does not install rdt-cli. The injected runner must remain usable
+        # when the real executable is absent.
+        with patch("scripts.reddit_search.shutil.which", return_value=None):
+            result = search("workflow", limit=2, executable="rdt", runner=fake_runner)
         self.assertEqual(result["status"], "ok")
         self.assertEqual(len(result["findings"]), 2)
         self.assertEqual(seen["command"][1:3], ["search", "workflow"])

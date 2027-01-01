@@ -182,16 +182,22 @@ def search(
     *,
     limit: int = DEFAULT_LIMIT,
     executable: str = "rdt",
-    runner: Callable[..., Any] = subprocess.run,
+    runner: Callable[..., Any] | None = None,
 ) -> dict:
     """Run ``rdt search`` and return a provider envelope for ``hdr recon``."""
     query = _clean_text(query)
     if not query:
         raise RedditSearchError("query must be a non-empty string")
     limit = _bounded_limit(limit)
-    resolved = shutil.which(executable) or (executable if Path(executable).is_file() else None)
-    if not resolved:
-        return unavailable(query, f"rdt executable not found: {executable}")
+    if runner is None:
+        runner = subprocess.run
+        resolved = shutil.which(executable) or (executable if Path(executable).is_file() else None)
+        if not resolved:
+            return unavailable(query, f"rdt executable not found: {executable}")
+    else:
+        # An injected runner is the transport boundary used by tests and
+        # offline orchestrators. It may emulate an executable absent locally.
+        resolved = shutil.which(executable) or executable
     command = [resolved, "search", query, "--limit", str(limit), "--json", "--full-text"]
     try:
         completed = runner(
