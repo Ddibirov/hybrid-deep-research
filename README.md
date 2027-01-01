@@ -58,24 +58,50 @@ Depth defaults to `moderate` — no guessing from question complexity. Override 
 
 ## Installation
 
-### As a Hermes Agent skill
+### Codex-first / standalone core
 
-Copy this directory to your Hermes skills folder:
+The deterministic core is independent of Hermes or any other agent. Install it locally from the repository:
+
+```bash
+python -m pip install -e .
+hdr --help
+```
+
+Use `SKILL.md` as the orchestration contract in Codex or another Agent Skills-compatible tool. The `hdr` command routes verification, fact-check, coverage, escalation, and finalization scripts; it never invokes a model by itself.
+
+Example:
+
+```bash
+hdr verify report.md --registry source_registry.json --claims claims.jsonl
+hdr finalize report.md --manifest report_manifest.json --registry source_registry.json \
+  --claims claims.jsonl --semantic-verification passed
+```
+
+For development and CI:
+
+```bash
+python -m pip install -e '.[test]'
+python -m pytest
+```
+
+### Optional Hermes adapter
+
+The same `SKILL.md` can be copied into Hermes when that is your preferred orchestrator:
 
 ```bash
 cp -r hybrid-deep-research ~/.hermes/skills/research/
 ```
 
-No model configuration needed — the skill uses `delegation.model` from the agent config.
+Hermes is not required by the runtime or by the Codex workflow.
 
-### As a standalone reference
+### Other agent frameworks
 
-`SKILL.md` and `references/roles.md` contain complete role prompts adaptable to any multi-agent framework (LangGraph, CrewAI, AutoGen, etc.). The pipeline is agent-framework-agnostic — the core logic is in the prompts, not in code.
+`SKILL.md` and `references/roles.md` contain the orchestration contract and role prompts. They can be adapted to LangGraph, CrewAI, AutoGen, or another framework while the deterministic core remains the same.
 
 ## Prerequisites
 
 - An AI agent framework that supports:
-  - **Parallel subagent dispatch** (e.g., Hermes `delegate_task`, LangGraph parallel branches)
+  - **Parallel subagent dispatch** (for example, Codex Tasks, Hermes `delegate_task`, or LangGraph branches)
   - **Web search** capability
   - **HTTP requests** via curl or equivalent (for GitHub API, HN Algolia API, Reddit JSON)
 - A search backend (e.g., SearXNG, or any web search API)
@@ -108,11 +134,14 @@ The agent will:
 
 ```
 hybrid-deep-research/
-├── SKILL.md                    # Main skill — pipeline procedure
+├── SKILL.md                    # Main Agent Skill — pipeline procedure
+├── AGENTS.md                  # Codex/contributor instructions
 ├── README.md                   # This file
+├── pyproject.toml              # Package metadata and `hdr` entry point
 ├── LICENSE                     # MIT
 ├── .gitignore
 ├── scripts/                      # Deterministic runtime (stdlib Python)
+│   ├── cli.py                    # Provider-neutral `hdr` command router
 │   ├── source_registry.py        # Frozen source registry — URL fabrication impossible
 │   ├── claim_ledger.py           # Claim ledger with evidence links
 │   ├── check_sources.py          # HTTP accessibility classification
@@ -128,13 +157,14 @@ hybrid-deep-research/
 │   ├── run_benchmark.py          # Benchmark runner: briefs from evals + baseline tracking
 │   ├── research_state.py         # Global budgets + adaptive stop + per-subtopic saturation
 │   └── ...                       # io_utils, report_model, benchmark
-├── tests/                        # 173 unit/integration tests
+├── .github/workflows/test.yml  # Python 3.10–3.13 CI
+├── tests/                       # Unit/integration tests
 ├── fixtures/                     # Valid EN/ES end-to-end fixtures
 ├── evals/                        # Benchmark questions
 ├── references/
 │   ├── roles.md                # Detailed role prompts for all 8 roles
-│   ├── improvement-roadmap.md  # v1 improvement history
-│   └── improvement-roadmap-v2.md  # v2 roadmap with repo analysis
+│   ├── improvement-candidates-2026-08.md
+│   └── research-evidence-2026-08.md
 └── examples/
     └── sample-report.md        # Example output
 ```

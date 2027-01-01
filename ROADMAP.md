@@ -84,3 +84,5 @@
 
 - **Финальная полировка.** Повреждённые verdict objects и report manifest теперь дают диагностический отказ без исключения. Полный прогон после этого изменения — 165 passed, 9 subtests passed.
 - **Финальный аудит ветки.** Исправлены identity frontmatter, idempotent finalization, строгая схема verdict/source_access и согласованность статусов и счётчиков артефактов. Добавлены регрессии. Финальный прогон — **173 passed, 9 subtests passed**.
+
+- **Этап 2A выполнен локально.** Ядро отделено от обязательной привязки к Hermes: добавлены `pyproject.toml`, пакетная точка входа `hdr`, `AGENTS.md`, Codex-first Quick Start, GitHub Actions для Python 3.10–3.13 и регрессионные тесты CLI. Hermes описан как необязательный адаптер. Проверки: `177 passed`; editable install успешно создал `hdr`; wheel содержит CLI и runtime scripts; `git diff --check` чистый. Push не выполнялся.

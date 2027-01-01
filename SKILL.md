@@ -8,10 +8,11 @@ description: >-
   Use when user asks for "deep research", "research report", "investigate X",
   "what's happening with Y", "comprehensive analysis of Z", or any question
   requiring 5+ sources synthesized into a structured report with citations.
-version: 4.8.0
+version: 5.1.0
 author: Ddibirov
 license: MIT
 metadata:
+  # Hermes metadata is retained for the optional adapter; the runtime is agent-agnostic.
   hermes:
     tags: [research, deep-research, multi-agent, parallel, social, hybrid]
     related_skills: [deep-research, omh-deep-research, last30days, prompt-master]
@@ -50,9 +51,9 @@ The user sees: request → result. That's it.
 
 ## Runtime scripts (v6, from the reliability fork)
 
-`scripts/` contains a deterministic runtime layer copied from the carlosmartinezfyd fork (v6.0.0, 2026-08-10): source registry, claim ledger, research state/budgets, HTTP checker, report validator, finalizer, claim-marker helper, semantic fact-check, citation scoring, deterministic dedup, coverage assertions, structured escalations, benchmark runner (89+ unit tests in `tests/`). These enforce invariants that LLM prompts cannot be trusted to enforce (URL fabrication, citation integrity, status self-certification).
+`scripts/` contains a deterministic, agent-agnostic runtime layer copied from the carlosmartinezfyd fork (v6.0.0, 2026-08-10): source registry, claim ledger, research state/budgets, HTTP checker, report validator, finalizer, claim-marker helper, semantic fact-check, citation scoring, deterministic dedup, coverage assertions, structured escalations, benchmark runner (89+ unit tests in `tests/`). These enforce invariants that LLM prompts cannot be trusted to enforce (URL fabrication, citation integrity, status self-certification).
 
-**Maintenance rule (session-tested 2026-08-12):** every new runtime script ships with tests — new script → new test file in `tests/`, new behavior → new test class in the existing file. Run the whole suite before trusting a change: `cd <skill_dir> && python3 -m pytest tests/ -q`. The v4.8.0 round confirmed the suite earns its cost: it caught a `penalty` UnboundLocalError in benchmark.py (rubric division when `total_fc == 0` — guard the factor) and a check_coverage false positive (domain-independence flagged claims with ONE source as mirror inflation — the check must require ≥2 sources before demanding different domains).
+**Maintenance rule (session-tested 2026-08-12):** every new runtime script ships with tests — new script → new test file in `tests/`, new behavior → new test class in the existing file. Run the whole suite before trusting a change: `cd <skill_dir> && python -m pytest`. For Codex or another orchestrator, use the `hdr` entry point for deterministic checks; it does not invoke a model. The v4.8.0 round confirmed the suite earns its cost: it caught a `penalty` UnboundLocalError in benchmark.py (rubric division when `total_fc == 0` — guard the factor) and a check_coverage false positive (domain-independence flagged claims with ONE source as mirror inflation — the check must require ≥2 sources before demanding different domains).
 
 **Decision (Сэр, 2026-08-10): quality beats the "no code" marketing fit. Runtime layer is accepted.** Integrate registry+ledger+finalizer as the core: the orchestrator (main session) maintains the journals after each round — subagents return findings and never mutate shared files. Full analysis, per-script inventory, and adopt decision: `references/fork-v6-runtime.md`.
 Exact marker/citation format that `verify_report.py` demands (hard-won, costly to rediscover): `references/verify-report-citation-format.md`.
